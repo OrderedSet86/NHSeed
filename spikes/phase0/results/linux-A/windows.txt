@@ -1,0 +1,15 @@
+
+xwininfo: Window id: 0x367 (the root window) (has no name)
+
+  Root window id: 0x367 (the root window) (has no name)
+  Parent window id: 0x0 (none)
+     5 children:
+     0x600004 "GTNH Seed Search": ("org-prismlauncher-EntryPoint" "org-prismlauncher-EntryPoint")  493x15+0+0  +0+0
+        2 children:
+        0x600019 "FocusProxy": ("Focus-Proxy-Window" "FocusProxy")  1x1+-1+-1  +-1+-1
+        0x600016 "Content window": ("org-prismlauncher-EntryPoint" "org-prismlauncher-EntryPoint")  503x45+-5+-25  +-5+-25
+     0x600005 "org-prismlauncher-EntryPoint": ("org-prismlauncher-EntryPoint" "org-prismlauncher-EntryPoint")  1x1+1+1  +1+1
+     0x400009 "Prism Launcher 11.1.0": ()  1x1+0+0  +0+0
+     0x400005 "Qt Selection Owner for prismrun": ()  3x3+0+0  +0+0
+     0x200001 "steamcompmgr": ()  1x1+0+0  +0+0
+

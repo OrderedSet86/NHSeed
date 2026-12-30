@@ -1,0 +1,7 @@
+C:\nhseed\server-2.9.2\World\AE2
+C:\nhseed\server-2.9.2\World\nicknames.json
+C:\nhseed\server-2.9.2\World\serverutilities
+C:\nhseed\server-2.9.2\World\AE2\compass
+C:\nhseed\server-2.9.2\World\AE2\settings.cfg
+C:\nhseed\server-2.9.2\World\AE2\compass\0_-1024_-1024.dat
+C:\nhseed\server-2.9.2\World\serverutilities\universe.dat

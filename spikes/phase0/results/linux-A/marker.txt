@@ -1,0 +1,17 @@
+started=1797753815938
+java.version=25.0.3
+java.home=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/eclipse_temurin_jre25.0.3+9
+os.name=Linux
+cwd=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-A/minecraft
+args=[--width, 854, --height, 480]
+env.INST_JAVA_ARGS=-Duser.language=en -Xms6048m -Xmx8192m
+env.FLATPAK_ID=org.prismlauncher.PrismLauncher
+env.INST_JAVA=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/eclipse_temurin_jre25.0.3+9/bin/java
+env.INST_MC_DIR=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-A/minecraft
+env.INST_NAME=phase0-A
+env.INST_ID=phase0-A
+env.INST_DIR=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-A
+child=/bin/sh exit 0
+port=37387
+headless=false
+window=opened

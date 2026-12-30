@@ -1,0 +1,17 @@
+started=1797753830450
+java.version=1.8.0_202
+java.home=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/jre-legacy
+os.name=Linux
+cwd=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-B/minecraft
+args=[--username, Phase0, --version, 1.7.10, --gameDir, ~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-B/minecraft, --assetsDir, ~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/assets, --assetIndex, 1.7.10, --uuid, <redacted>, --accessToken, 0, --userProperties, {}, --userType, msa, --width, 854, --height, 480]
+env.INST_JAVA=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/java/jre-legacy/bin/java
+env.INST_MC_DIR=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-B/minecraft
+env.INST_DIR=~/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/phase0-B
+env.INST_NAME=phase0-B
+env.INST_JAVA_ARGS=-Duser.language=en -Xms6048m -Xmx8192m
+env.INST_ID=phase0-B
+env.FLATPAK_ID=org.prismlauncher.PrismLauncher
+child=/bin/sh exit 0
+port=42323
+headless=false
+window=opened

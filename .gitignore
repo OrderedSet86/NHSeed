@@ -1,0 +1,13 @@
+.claude/worktrees/
+.narrative_cache/
+__pycache__/
+
+# prism.log has the account name and the list of installed instances
+*.log
+
+# raw probe output of the warm test
+spikes/phase0/results/warm/linux/
+spikes/phase0/results/warm/windows/
+
+gamescope.pid
+display.txt

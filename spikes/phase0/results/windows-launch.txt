@@ -1,0 +1,36 @@
+instance: C:\nhseed\prism\instances\phase0-C
+=== marks on extracted files (a Zone.Identifier stream, or nothing)
+python\pythonw.exe: no mark
+python\python312.dll: no mark
+libraries\launcher-test-0.1.jar: no mark
+instance.cfg: no mark
+=== run 1: files as Prism extracted them
+started=1797756814562
+java.version=21.0.13.1
+java.home=C:\nhseed\jre\jdk-21.0.13.1+2-jre
+os.name=Windows 11
+cwd=C:\nhseed\prism\instances\phase0-C\minecraft
+args=[]
+child=C:\nhseed\prism\instances\phase0-C\python\pythonw.exe exit 0
+port=58527
+headless=false
+window=opened
+finished=1797756854884
+child:
+3.12.8 (tags/v3.12.8:2dc476b, Dec  3 2024, 19:30:04) [MSC v.1942 64 bit (AMD64)]
+=== run 2: each file of python\ has the mark, and the launcher opens the browser
+started=1797756856928
+java.version=21.0.13.1
+java.home=C:\nhseed\jre\jdk-21.0.13.1+2-jre
+os.name=Windows 11
+cwd=C:\nhseed\prism\instances\phase0-C\minecraft
+args=[]
+child=C:\nhseed\prism\instances\phase0-C\python\pythonw.exe exit 0
+port=58528
+browse=ok
+headless=false
+window=opened
+finished=1797756897178
+child:
+3.12.8 (tags/v3.12.8:2dc476b, Dec  3 2024, 19:30:04) [MSC v.1942 64 bit (AMD64)]
+=== Defender detections
