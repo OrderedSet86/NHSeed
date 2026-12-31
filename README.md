@@ -10,7 +10,8 @@ Requirements:
 - Windows or Linux on a 64-bit Intel or AMD processor
 - 8 GB of free RAM for each search server, on top of the RAM that you keep free for other programs. The page has a slider
   for the RAM to keep free. The default is a sixth of the RAM of the computer, from 2 GB to 10 GB
-- a GTNH instance in the same Prism Launcher. The odds of a condition exist for pack 2.9.2 and the world type Continents
+- a GTNH instance in the same Prism Launcher. The odds of a condition exist for packs 2.9.2 and 2.9.3 and the world type
+  Continents
 - an internet connection for the first search
 
 1. In Prism, click **Add Instance**, then **Import**, and choose `GTNH-Seed-Search-0.1.0-windows.zip` or
@@ -22,10 +23,31 @@ Close the small window to stop the app. The searches stay on the computer, and *
 search.
 
 A world has the searched features only when the GTNH instance has the `gtnhdeterminism` mod. Presets with a coven circle
-(`Meowgate` and `Stargate`) need a newer `gtnhdeterminism` than v0.17. The page has the path of the file to copy.
+(`Meowgate` and `Stargate`) need `gtnhdeterminism` 0.18.0 or later. The app is checked with 0.18.0. The page has the path of
+the file to copy.
 
 A client-only mod that a player added to the pack can crash the search server. Remove the mod from a copy of the
 instance, and search with the copy.
+
+## Item list
+
+An item list is one filter for many chest items. The filter counts the items of the list that the chests of villages and
+Roguelike dungeons have in the wanted amount.
+
+1. Click **+ Filter**, and then **Item list from text or CSV**.
+2. Paste the list, or click **Open file**. Each line has an item and an amount:
+
+   ```csv
+   item,amount
+   Obzinite Large Plate,2
+   minecraft:diamond:0,5
+   ```
+
+   Lines such as `Diamond x5` and `5 diamonds` work too. The amount of a line without a number is 1.
+3. Click **Use list**, and choose with the slider of the filter how many items of the list to require.
+
+A chat assistant can write the list. Click **Prompt for an AI**, paste the prompt into the chat, and write the items that
+you want at the end. The prompt has the format and the names of the 1,135 items.
 
 ## Routemap of a seed
 
@@ -57,8 +79,8 @@ uv run python tools/build_release.py --out dist --probe-jar worldgenprobe.jar --
 ```
 
 The first command downloads gtnh-determinism and the last commit of gtnh-seedlib, which has the viewer of the routemaps.
-Install [uv](https://docs.astral.sh/uv/) and a JDK 9 or later before the second command. Both jars come from commit `1338293` of
-gtnh-determinism or later.
+Install [uv](https://docs.astral.sh/uv/) and a JDK 9 or later before the second command. Both jars come from
+[release 0.18.0](https://github.com/OrderedSet86/gtnh-determinism/releases/tag/v0.18.0) of gtnh-determinism.
 
 ## Release
 
@@ -72,8 +94,8 @@ GitHub release with the zips and the checksum file.
 
 ## Search from the command line
 
-Install a GTNH instance in Prism and [uv](https://docs.astral.sh/uv/). Build the
-`worldgenprobe` jar with `scripts/build-jar.sh probe` in gtnh-determinism, because the jar of release v0.17 is too old.
+Install a GTNH instance in Prism and [uv](https://docs.astral.sh/uv/). Download the `worldgenprobe` jar from
+[release 0.18.0](https://github.com/OrderedSet86/gtnh-determinism/releases/tag/v0.18.0) of gtnh-determinism.
 
 ```bash
 git submodule update --init
@@ -106,7 +128,8 @@ NHseed is under the LGPL 3.0 ([COPYING.LESSER](COPYING.LESSER) and [COPYING](COP
 
 | Part | License |
 |---|---|
-| Scripts and mods of gtnh-determinism | GPL 3.0 |
+| Scripts of gtnh-determinism | LGPL 3.0 |
+| `gtnhdeterminism` and `worldgenprobe`, the mods of gtnh-determinism | GPL 3.0 |
 | Leaflet, the map library of the routemaps | BSD 2-Clause |
 | Python, numpy, pillow, psutil, and certifi | The license files are in `python/` |
 
@@ -152,6 +175,7 @@ A condition file has a list of filters. The file format is at the top of
 | `water_columns` | Water columns around the spawn point | Prefilter |
 | `biome_pair` | Distance to the farther of a no-rain square and a humid square of 5 x 5 chunks | Prefilter |
 | `structure_chest_item` | Count of an item in the chests of villages and Roguelike dungeons, up to 60 chunks away | Chest stage |
+| `structure_chest_list` | Count of the items of a list that these chests have in the wanted amount | Chest stage |
 | `clay_blocks` | Clay blocks around the spawn point | Full generation |
 | `ore_vein` | Distance to the nearest vein of a GregTech ore mix | Full generation |
 | `chest_item` | Count of an item in the chests around the spawn point | Full generation |
@@ -168,9 +192,28 @@ counts don't have a common unit.
 uv run nhseed estimate --instance GT_New_Horizons_2.9.2_Java_17-26 --condition smeltery-and-water
 ```
 
-The estimate comes from a corpus, a file with the measured values of random seeds. `nhseed/corpora/` has a corpus of
-3,000 seeds for `RWG2_CONTINENTS` worlds of pack 2.9.2. The corpus doesn't have values for `biome_pair`,
-`structure_chest_item`, and the full generation filters.
+The estimate comes from the measured values of earlier runs. The app has data for `RWG2_CONTINENTS` worlds of packs
+2.9.2 and 2.9.3.
+
+| File in `nhseed/corpora/continents/` | Seeds | Values |
+|---|---|---|
+| `random-2.9.2.npz` | 3,000 random seeds | Each site measure except `biome_pair`, and 31 pieces for `village_piece` |
+| `random-2.9.3.npz` | 200 random seeds | Each site measure, and the smeltery for `village_piece` |
+| `search-2.9.3.npz` | 278 of 36,000 checked seeds. The 278 seeds are inside the gates | Each site measure, and the smeltery for `village_piece` |
+| `chests.npz` | 5,000 random seeds | `structure_chest_item` and `structure_chest_list` for each item of the page |
+| `worlds.npz` | 471 generated worlds | `clay_blocks`, `ore_vein`, `chest_item`, and `loot_value` |
+
+The gates of the search are a smeltery within 250 blocks, a coven circle within 500 blocks, and an enchanting table
+within 500 blocks. The rows are from the stargate search in
+[gtnh-seedlib](https://github.com/OrderedSet86/gtnh-seedlib/tree/main/gtnh-2.9.3).
+
+`chests.npz` is from `RWG` worlds of a 2.9.0 daily build. The dungeons of both world types have about the same number of
+chests: 160 and 156 chests per seed within 30 chunks. The rate of each item is corrected with 200 random seeds of pack
+2.9.3. `worlds.npz` is from searches for a village in pack 2.9.2, and has weights that correct the distances of the
+villages. `tools/build_odds_samples.py` builds both files.
+
+The odds follow the distance in each filter. When one limit of `stargate` is a block less than the default, the odds
+change by less than 3%. `nhseed/odds.py` has the method.
 
 ## Release test
 
@@ -345,17 +388,44 @@ away, so `village-hunt.py` can't list the village.
 - **Second world of a game session:** in a client test of seed 42, about 65,000 to 80,000 blocks around the spawn point
   differed between the first and the second world of a session. The cause is the static field
   `ChunkGenScheduler.tickingStarted` of Hodgepodge. Before the first server tick, Hodgepodge populates a neighbour chunk
-  at once, and after the first tick, Hodgepodge queues the population. Hodgepodge doesn't reset the field when a world
-  closes, so the fix jar resets the field from commit `1338293` of gtnh-determinism on. In a test with a reset, 2,618
+  at once, and after the first tick, Hodgepodge queues the population. The static field has the value
+  of the closed world in the next world. In fix jar 0.18.0, `PopulationDeferral.java` resets the field.
+  In a test with a reset, 2,618
   blocks differed. Two first worlds differ in about 1,700 blocks. A player with fix jar v0.17 restarts the game before
   creating the world.
 - **Chunks away from the spawn point (unmeasured):** the game generates the 25 x 25 chunks around the spawn point before
   the first server tick, and so does the probe. A player who walks into another new chunk gets the order after the first
   tick, so the blocks of such a chunk can differ from a report or a routemap.
 
+## Odds check
+
+`spikes/phase3/check_odds.py` compares the estimated odds with searches that the estimate didn't use. A typical error of
+x1.5 means that the estimate is usually between 1.5 times too low and 1.5 times too high.
+
+| Estimate | Unused search | Typical error |
+|---|---|---|
+| Random seeds alone | Half of the 2.9.3 search | x1.30 |
+| Random seeds and half of the 2.9.3 search | Other half of the 2.9.3 search | x1.33 |
+| Each corpus of the app | 2.9.2 search of 19,648 seeds in gtnh-seedlib | x1.49 |
+
+- **Conditions:** the check has 64 combinations of smeltery, coven circle, and enchanting table limits. The errors are
+  for the combinations with 8 or more matches in the unused search. The 95% intervals of the estimate and the search
+  overlap for each combination.
+- **Gates:** in a sample of 402 seeds with a smeltery within 250 blocks, the gate of the search passes each seed. The
+  gate is on the start of the village, and the sample is from a 2.9.0 daily build.
+- **Chest items:** `chests.npz` predicts 60.8 chests with Obzinite Large Plates in the 200
+  random seeds of pack 2.9.3. The seeds have 62.
+- **Item lists:** `tools/check_item_lists.py` compares the estimate with the chests of 5,000 random seeds, for 1,102
+  random lists of 3, 6, or 12 items within 20, 40, or 60 chunks. The typical error is x1.1 to x1.7. The 5,000 seeds are the
+  seeds of `chests.npz`.
+- **Clay:** a search of 200 seeds with `smeltery-and-clay` had 7 matches. The estimate is 4.3 matches, and the interval
+  is 2.5 to 7.1.
+- **Biome pairs (little data):** the share of random seeds comes from 200 seeds. Odds for more than 250 blocks are an
+  extrapolation.
+
 ## Phase 3 findings
 
-The corpus has the values of 3,000 random seeds in `RWG2_CONTINENTS` worlds of pack 2.9.2.[^corpus-runs]
+`random-2.9.2.npz` has the values of 3,000 random seeds in `RWG2_CONTINENTS` worlds of pack 2.9.2.[^corpus-runs]
 
 | Check | Result |
 |---|---|
@@ -372,7 +442,7 @@ The corpus has the values of 3,000 random seeds in `RWG2_CONTINENTS` worlds of p
 - **Speed:** a sweep takes 1.3 s per seed on each of three servers. The prefilter takes 0.13 to 0.25 s per seed with the
   gates of a preset.
 - **Coven circles and fix jar v0.17:** the prefilter server runs out of memory after about 50 seeds with a coven circle
-  scan, because the fix jar has a reference to the world of each checked seed. Commit `1338293` of gtnh-determinism
+  scan, because the fix jar has a reference to the world of each checked seed. Release 0.18.0
   doesn't have the problem. `nhseed` stops with an error message when a condition has a `coven_circle` filter and the
   fix jar is too old.
 - **Time of the chest stage:** 2 s per seed for chests within 60 chunks, after the boot of the server.

@@ -1,0 +1,8 @@
+{
+  "name": "continents-gates",
+  "filters": [
+    {"measure": "village_piece", "label": "smeltery", "pieces": ["ComponentSmeltery"], "limit_blocks": 250},
+    {"measure": "coven_circle", "label": "coven circle", "limit_blocks": 500},
+    {"measure": "enchanting_table", "label": "enchanting table", "limit_blocks": 500}
+  ]
+}

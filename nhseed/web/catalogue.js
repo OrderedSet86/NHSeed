@@ -51,7 +51,8 @@ const listAreas = (radii) => radii.map((radius) => ({ title: formatArea(radius),
 const NEAR_AREAS = listAreas([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 const FAR_AREAS = listAreas([5, 10, 20, 30, 40, 50, 60]);
 
-/* `names` is true for the choice that is the name of the filter. */
+/* `names` is true for the choice that is the name of the filter. The choices of an option with `searched` are in a dialog
+   with a search field. */
 const MEASURES = {
   village_piece: {
     title: "Building", hint: "Distance from spawn to the nearest smeltery, blacksmith, library, and so on",
@@ -84,11 +85,17 @@ const MEASURES = {
     title: "Item in village or dungeon chests", hint: "How many of one item are in the chests of villages and Roguelike dungeons",
     measured: "in chests of", found: "in chests", stage: "chests", kind: "at_least", unit: "items", range: [1, 64], step: 1,
     options: [
-      { field: "items", label: "Item", choices: ITEM_CHOICES, names: true },
+      { field: "items", label: "Item", choices: ITEM_CHOICES, names: true, searched: true },
       { field: "radius_chunks", label: "Area around spawn", choices: FAR_AREAS },
       { field: "one_chest", label: "In one chest" },
     ],
     start: { items: ["TConstruct:heavyPlate:15"], one_chest: false, radius_chunks: 60, minimum: 1 },
+  },
+  structure_chest_list: {
+    title: "Item list", hint: "How many items of a list are in the chests of villages and Roguelike dungeons. Paste the list as text or CSV",
+    measured: "items in chests of", found: "items", stage: "chests", kind: "at_least", unit: "items", range: [0, 1], step: 1,
+    options: [{ field: "radius_chunks", label: "Area around spawn", choices: FAR_AREAS }],
+    start: { wanted_items: [], radius_chunks: 60, minimum: 1 },
   },
   clay_blocks: {
     title: "Clay", hint: "Clay blocks around spawn",
@@ -106,7 +113,7 @@ const MEASURES = {
     title: "Item in any chest near spawn", hint: "How many of one item are in all chests around spawn",
     measured: "in chests of", found: "in chests", stage: "generation", kind: "at_least", unit: "items", range: [1, 64], step: 1,
     options: [
-      { field: "items", label: "Item", choices: ITEM_CHOICES, names: true },
+      { field: "items", label: "Item", choices: ITEM_CHOICES, names: true, searched: true },
       { field: "radius_chunks", label: "Area around spawn", choices: NEAR_AREAS },
     ],
     start: { items: ITEMS["Steel Ingot"], radius_chunks: 8, minimum: 10 },

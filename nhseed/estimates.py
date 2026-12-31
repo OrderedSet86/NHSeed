@@ -6,16 +6,16 @@ import math
 from dataclasses import dataclass
 
 
-def estimatePassRate(passes: int, seeds: int) -> PassRate:
+def estimatePassRate(passes: float, seeds: float) -> PassRate:
     """Return the 95% Wilson interval. When `passes` is 0, the upper end is from the rule of three."""
     Z_95 = 1.959964
     if passes == 0:
-        return PassRate(passes, seeds, low=0.0, high=min(1.0, 3 / seeds))
+        return PassRate(share=0.0, low=0.0, high=min(1.0, 3 / seeds))
     share = passes / seeds
     centre = share + Z_95**2 / (2 * seeds)
     margin = Z_95 * math.sqrt(share * (1 - share) / seeds + Z_95**2 / (4 * seeds**2))
     scale = 1 + Z_95**2 / seeds
-    return PassRate(passes, seeds, low=(centre - margin) / scale, high=min(1.0, (centre + margin) / scale))
+    return PassRate(share, low=(centre - margin) / scale, high=min(1.0, (centre + margin) / scale))
 
 
 def estimateMatchTime(
@@ -40,9 +40,15 @@ def estimateMatchTime(
 
 
 @dataclass(frozen=True)
+class MeasuredShare:
+    share: float
+    # the count of passes with the same relative error. For the share 0, the count of the checked seeds
+    passes: float
+
+
+@dataclass(frozen=True)
 class PassRate:
-    passes: int
-    seeds: int
+    share: float
     low: float
     high: float
 

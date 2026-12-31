@@ -25,7 +25,9 @@ from nhseed.vocabulary import (
     PrefilterFilter,
     ReportFilter,
     StructureChestFilter,
+    StructureListFilter,
     VillagePieceFilter,
+    WantedItem,
     WaterFilter,
 )
 
@@ -68,7 +70,12 @@ report_filters: st.SearchStrategy[ReportFilter] = st.one_of(
     st.builds(ChestItemFilter, labels, minimums, items, radii),
     st.builds(LootValueFilter, labels, minimums, loot_tables, radii),
 )
-chest_filters = st.builds(StructureChestFilter, labels, minimums, items, st.integers(0, 60), st.booleans())
+wanted_items = st.lists(st.builds(WantedItem, item_names, items, st.integers(1, 64)), min_size=3, max_size=5).map(tuple)
+list_limits = st.sampled_from([Limit(LimitKind.AT_LEAST, 3, 2), Limit(LimitKind.AT_LEAST, 1, 1)])
+chest_filters = st.one_of(
+    st.builds(StructureChestFilter, labels, minimums, items, st.integers(0, 60), st.booleans()),
+    st.builds(StructureListFilter, labels, list_limits, wanted_items, st.integers(0, 60)),
+)
 conditions_with_prefilter = st.builds(
     Condition,
     name=st.from_regex(r'[a-z0-9-]{1,20}', fullmatch=True),

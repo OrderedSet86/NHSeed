@@ -140,7 +140,7 @@ def testEstimateOfThePresets(server: PageServer) -> None:
     assert status == 200
     kinds = dict(zip((preset['title'] for preset in presets), (answer['kind'] for answer in answers), strict=True))
     assert kinds['smeltery-200'] == 'full'
-    assert kinds['meowgate'] == 'partial'
+    assert kinds['meowgate'] == 'full'
 
 
 def testEachPageFileHasAContentType(server: PageServer) -> None:

@@ -28,11 +28,6 @@ LOG = logging.getLogger(__name__)
 _SUBMODULE_DIR = Path(__file__).resolve().parent.parent / 'vendor' / 'gtnh-determinism'
 _SEEDLIB_DIR = _SUBMODULE_DIR.with_name('gtnh-seedlib')
 VIEWER_DIR = _SEEDLIB_DIR / 'routemap'
-# the master branch of DreamAssemblerXXL has another format of the mod lists. The commit has the format that
-# routemap-bootstrap.py reads, for packs up to 2.9.3
-_PACK_FILES_URL = (
-    'https://raw.githubusercontent.com/GTNewHorizons/DreamAssemblerXXL/a7888663af422e8f4881cea136743f3cdeb85173'
-)
 
 
 def listInstances(prism_dir: Path | None = None) -> list[PrismInstance]:
@@ -125,12 +120,7 @@ def _loadAssembler() -> ModuleType:
                 time.sleep(pause_seconds)
         raise AssertionError('the last attempt returns or raises')
 
-    vars(bootstrap).update(
-        ASSETS_URL=f'{_PACK_FILES_URL}/gtnh-assets.json',
-        MODPACK_URL=f'{_PACK_FILES_URL}/gtnh-modpack.json',
-        MANIFEST_URL=f'{_PACK_FILES_URL}/releases/manifests/{{version}}.json',
-        fetch=fetchWithRetry,
-    )
+    vars(bootstrap).update(fetch=fetchWithRetry)
     return bootstrap
 
 

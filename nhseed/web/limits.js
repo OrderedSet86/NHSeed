@@ -6,6 +6,11 @@ function isDistance(filter) {
   return MEASURES[filter.measure].kind === "at_most";
 }
 
+/** Return the lowest and the highest value of the sliders. */
+function readRange(filter) {
+  return filter.wanted_items ? [0, filter.wanted_items.length] : MEASURES[filter.measure].range;
+}
+
 function readLimit(filter) {
   return filter.limit_blocks ?? filter.minimum;
 }

@@ -73,7 +73,7 @@ class PrefilterWorker:
     def describeStatus(self, usual_boot_seconds: float) -> ServerStatus:
         progress = _readJson(self.server.progress_path)
         if progress is None:
-            return _describeBoot(self.number, self.server, usual_boot_seconds)
+            return _describeBoot(self.number, self.server, usual_boot_seconds, ServerActivity.BOOTING_CHECKS)
         return ServerStatus(
             number=self.number,
             activity=ServerActivity.CHECKING,
@@ -126,14 +126,19 @@ class WarmWorker:
 
     def describeStatus(self, usual_boot_seconds: float) -> ServerStatus:
         if not self.server.booted():
-            return _describeBoot(self.number, self.server, usual_boot_seconds)
+            return _describeBoot(self.number, self.server, usual_boot_seconds, ServerActivity.BOOTING_WORLDS)
         progress = _readJson(self.server.progress_path)
         # the file has the last seed until the probe starts the next seed
         is_current = progress is not None and progress.get('seed') == self.seed
+        done = progress['done'] if progress is not None and is_current else 0
+        if self.seed is None:
+            activity = ServerActivity.IDLE
+        else:
+            activity = ServerActivity.GENERATING if done else ServerActivity.STARTING_WORLD
         return ServerStatus(
             number=self.number,
-            activity=ServerActivity.IDLE if self.seed is None else ServerActivity.GENERATING,
-            done=progress['done'] if progress is not None and is_current else 0,
+            activity=activity,
+            done=done,
             total=progress['total'] if progress is not None and is_current else 1,
             seed=self.seed,
             ram=self.server.measureRam(),
@@ -175,11 +180,16 @@ class WarmWorker:
         return None
 
 
-def _describeBoot(number: int, server: ServerProcess, usual_boot_seconds: float) -> ServerStatus:
+def _describeBoot(
+    number: int,
+    server: ServerProcess,
+    usual_boot_seconds: float,
+    activity: ServerActivity,
+) -> ServerStatus:
     age = server.measureAge()
     return ServerStatus(
         number=number,
-        activity=ServerActivity.BOOTING,
+        activity=activity,
         done=age,
         total=age + server.estimateBootLeft(usual_boot_seconds),
         seed=None,

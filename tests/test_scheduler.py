@@ -23,6 +23,7 @@ from nhseed.search_folder import SearchFolder
 from nhseed.vocabulary import (
     ByteCount,
     CheckOutcome,
+    ChestStageFilter,
     ClayFilter,
     Condition,
     EnchantingTableFilter,
@@ -224,7 +225,7 @@ def createFolder(
     tmp_path: Path,
     seeds: range | list[int],
     report_filters: tuple[ReportFilter, ...] = (),
-    chest_filters: tuple[StructureChestFilter, ...] = (),
+    chest_filters: tuple[ChestStageFilter, ...] = (),
     loot_ranking: LootRanking | None = None,
 ) -> SearchFolder:
     createStubServer(tmp_path)

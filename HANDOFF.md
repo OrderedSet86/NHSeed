@@ -16,18 +16,17 @@
   `GateValues.java`, `Progress.java`, `ProgressFile.java`, `SaveFolders.java`, and `ConsoleExit.java`. `Prefilter.java`
   and `WorldgenProbe.java` have edits. The results are under "Phase 1 findings" in [README.md](README.md). `verify.py
   --since HEAD` has 10 findings, all in older comments and methods of `WorldgenProbe.java`.
-- **Phase 2 (helper core):** written, tested on Linux, and uncommitted in the main checkout. `git submodule add` staged
-  `.gitmodules` and `vendor/gtnh-determinism` (commit `e15361b`). The results are under "Phase 2 findings" in
+- **Phase 2 (helper core):** written, and tested on Linux. The results are under "Phase 2 findings" in
   [README.md](README.md).
-- **Phase 3 (conditions, results, and estimates):** written, tested on Linux, and uncommitted in the main checkout. The
+- **Phase 3 (conditions, results, and estimates):** written, and tested on Linux. The
   results are under "Phase 3 findings" in [README.md](README.md). The full calibration sweeps wait for the public corpus
   (see "Open work").
-- **Phases 4 and 5 (search page, launcher, and zips):** written and uncommitted in the main checkout. The user wanted a
+- **Phases 4 and 5 (search page, launcher, and zips):** written. The user wanted a
   prototype release on 2026-12-30, before a public corpus. The tests are under "Release test" in
   [README.md](README.md). `~/.cache/nhseed-phase3/dist/` has the zips. The flatpak
   Prism of the user has the app as `GTNH-Seed-Search-0.1.0-linux`, and the pack as `GT_New_Horizons_2.9.3_Java_17-26`.
-- **Phase 6 (routemaps):** written, tested on Linux and Windows, and uncommitted in the main checkout. `git submodule add` staged
-  `vendor/gtnh-seedlib` (commit `0d125c1`, shallow). The checkout on this computer is sparse, with the files of
+- **Phase 6 (routemaps):** written, and tested on Linux and Windows. `vendor/gtnh-seedlib` is
+  shallow, at commit `0d125c1`. The checkout on this computer is sparse, with the files of
   `VENDOR_FILES` in `tools/build_release.py`. The user asked for a routemap that a player can open without Prism, so
   `routemap_page.py` puts the viewer and the routemap into one HTML file. The **Routemap** tab takes a seed that doesn't
   come from a search, and has a list of the finished routemaps. The results are under "Phase 6 findings" in
@@ -37,8 +36,8 @@
   that the page doesn't have yet. These questions are open:
   - a change of the server count during a search
   - Fira Sans in the zip. The page has the font of the system when Fira Sans isn't installed
-- **gtnh-determinism:** commit `1338293` has the stable generator order and the reset of the Hodgepodge field. The
-  submodule of NHseed is at `e15361b`. The user wants gtnh-determinism work in the session "gtnh-determinism: generator
+- **gtnh-determinism:** the submodule is at release 0.18.0 (`c921e4d`). The release has the stable generator order and
+  the reset of the Hodgepodge field. The user wants gtnh-determinism work in the session "gtnh-determinism: generator
   order and world leftovers", id `local_6594f115-84c4-4540-b810-97a3cf010e0e`. Send a request with `SendMessage`.
 - **Running in the background:** NHseed doesn't have a running process. Another session can run servers, so check the
   free RAM and the CPU load before a search.
@@ -59,7 +58,10 @@
 | `measures.py` | The prefilter options of a condition, and the value of each filter for a row or a report |
 | `closest.py` | The rejected seeds that are closest to a match, and the rejections of each filter |
 | `ranking.py` | The limit check, and the sort key of a match |
-| `corpus.py` | The values of a calibration sweep, and the count of the seeds that pass |
+| `corpus.py` | The values of a calibration sweep or a search with gates, and the check of the seeds against a condition |
+| `odds.py` | The odds of a condition |
+| `item_rates.py` | The counts of random seeds with an item in village and dungeon chests. `tools/check_item_lists.py` checks the odds of item lists |
+| `world_sample.py` | The clay, veins, and chests of generated worlds, for the odds |
 | `time_left.py` | The estimate of the time until the end of a search |
 | `routemaps.py` | The routemap job: the wait for RAM, the child process, and the progress |
 | `routemap_worker.py` | The child process that runs `make-routemap.py` |
@@ -80,40 +82,36 @@
 1. **Public corpus, then the calibration sweeps.** The user will publish the rows of the sweeps as a public corpus.
    Finish the seed infrastructure before a sweep, and ask the user before the start. These parts are open:
    - `tools/build_corpus.py` deletes the rows of each batch after the batch. Keep the rows for the public corpus.
-   - The corpus doesn't have the biome squares and the structure chests. In the 2.9.3 calibration, a prefilter run with
-     both takes about 3.6 s per seed on one server, so 20,000 seeds take about 7 hours on three servers.
+   - The corpora don't have the structure chests, and only 200 random seeds have the biome squares. In the 2.9.3
+     calibration, a prefilter run with both takes about 3.6 s per seed on one server, so 20,000 seeds take about 7 hours on three servers.
 
-   `nhseed/corpora/` has 3,000 seeds of `RWG2_CONTINENTS`, and `RWG` doesn't have a corpus. A sweep
-   of 20,000 seeds with the measures of the present corpus takes about 2.5 hours on three servers, and one sweep is for
+   `nhseed/corpora/continents/` has the corpora of `RWG2_CONTINENTS` (see "Conditions" in
+   [README.md](README.md)), and `RWG` doesn't have a corpus. A sweep of 20,000 seeds with the measures of
+   `random-2.9.2.npz` takes about 2.5 hours on three servers, and one sweep is for
    `RWG2_CONTINENTS` and one for `RWG`. The command continues the sweep after the first 3,000 seeds:
 
    ```bash
-   uv run python tools/build_corpus.py --instance GT_New_Horizons_2.9.2_Java_17-26 --world-type RWG2_CONTINENTS --seeds 20000 --servers 3 --probe-jar ~/.cache/nhseed-phase3/jars/worldgenprobe-0.17-redo.jar --fix-jar ~/.cache/nhseed-phase3/jars/gtnhdeterminism-1338293.jar --data-dir ~/.cache/nhseed-phase3/data
+   uv run python tools/build_corpus.py --instance GT_New_Horizons_2.9.2_Java_17-26 --world-type RWG2_CONTINENTS --seeds 20000 --servers 3 --probe-jar ~/.cache/nhseed-phase3/jars/v0.18.0/worldgenprobe-0.18.0.jar --fix-jar ~/.cache/nhseed-phase3/jars/v0.18.0/gtnhdeterminism-0.18.0.jar --data-dir ~/.cache/nhseed-phase3/data
    ```
 
-   Then run both modes of `spikes/phase3/check_corpus.py`.
+   Then run both modes of `spikes/phase3/check_corpus.py`, copy the new corpus over `random-2.9.2.npz`, and run
+   `spikes/phase3/check_odds.py`.
 2. **Check of chunks away from the spawn point.** The question is under "Chunks away from the spawn point" in
    [README.md](README.md). The report filters read at most 11 chunks around the spawn chunk, so the order doesn't change
    their values. `structure_chest_item` and the loot value read up to 60 chunks. A routemap has chunks farther away.
    Walk or teleport a client in a searched seed, and compare the chunks with the report. Ask the gtnh-determinism
    session, because the session has the client test tools.
-3. **Mod lists of packs after 2.9.3.** DreamAssemblerXXL changed the format of its mod lists on 2026-12-31 (commit
-   `959a0f9e3e`), so `routemap-bootstrap.py` of the submodule can't read
-   the lists of the master branch. `_PACK_FILES_URL` in
-   `nhseed/determinism.py` has the commit before the change. The first search of a newer pack stops with "no release
-   manifest". `routemap-bootstrap.py` of commit `48c5efe` reads the new format. When the submodule moves to a commit with that
-   script, remove `_PACK_FILES_URL`.
-4. **First release.** The user releases gtnh-determinism from commit `48c5efe` or later, and then moves the submodule to
-   the tag of that release. Until then, the zips have jars of untagged builds, and `.github/workflows/release.yml` stops
-   at "Choose the versions". GitHub hasn't run the workflow yet. Each `run` step passed on this computer in a clean
-   checkout with commit `48c5efe`, a local tag on that commit, and the jars of v0.17. The prefilter runs out of memory
-   with a `coven_circle` filter and the fix jar of release v0.17.
+3. **Mod lists of new packs.** `routemap-bootstrap.py` reads the mod lists on the master branch of DreamAssemblerXXL. When
+   the format changes again, the script takes the lists of a pinned commit, and the first search of a newer pack stops
+   with "no release manifest". A gtnh-determinism release with the new format, and a move of the submodule, fix this.
+4. **First release.** The user pushes the commit with the submodule at release 0.18.0, and runs
+   `.github/workflows/release.yml`. GitHub hasn't run the workflow yet.
 5. **Village scan around the spawn point.** `Prefilter.java` scans for villages around the origin. When the scan is
    around the predicted spawn point, a smaller radius is enough, also for a spawn point far from the origin.
    `Prefilter.java` reads the villages before the first chunk generation, so the change isn't a move of the code.
 6. **Client-only mods that a player added.** `make-routemap.py` moves such a mod out of the server when the boot crashes
    (`drop_client_only_mod()`). `nhseed` stops with an error after three crashes.
-7. **Second world of a game session.** Until the player has a fix jar with commit `1338293`, tell the player on the page
+7. **Second world of a game session.** Until the player has fix jar 0.18.0, tell the player on the page
    to restart the game before the player creates the world. Notes:
    `~/.cache/nhseed-phase2/generator-order-notes.md`. Test tools: `~/.cache/gtnh-determinism/generator-order`.
 8. **Tower filter.** Add the entrance of the dungeon to the `dungeons` entries of `Prefilter.java` first. The entries
@@ -121,10 +119,7 @@
 9. **`stargate_rank.py` in gtnh-determinism skips valid seeds.** The script skips a row with `spawn_iters` 0. In the
    phase 2 search, 18 of 18 generated worlds of such rows have the spawn point at 0, 0.
 10. **Licenses.** The user chose the LGPL 3.0 on 2026-12-31, because GT5-Unofficial, GTNHLib, and Hodgepodge have the LGPL
-    3.0 and the user wants to upstream gtnh-determinism. NHseed has the license files. These parts are open:
-    - The table under "License" in [README.md](README.md) is about commit `e15361b` of gtnh-determinism. From commit
-      `48c5efe` on, the scripts are under the LGPL 3.0 and the jars under the GPL 3. Change the table when the submodule
-      moves. `tools/build_release.py` copies the license files of both submodules by name pattern.
+    3.0 and the user wants to upstream gtnh-determinism. NHseed has the license files. This part is open:
     - The license files of gtnh-seedlib and `routemap/vendor/LICENSE-leaflet.txt` are uncommitted in the main checkout of
       gtnh-seedlib.
 11. **Heights in the `/tp` list outside the generated chunks.** `measures.addHeights()` takes the height of a village
@@ -221,8 +216,8 @@
 
 ## Environment
 
-- **Page from the repository:** `uv run nhseed page --probe-jar ~/.cache/nhseed-phase3/jars/worldgenprobe-0.17-redo.jar
-  --fix-jar ~/.cache/nhseed-phase3/jars/gtnhdeterminism-1338293.jar --prism-dir ~/.cache/nhseed-phase3/prism-test
+- **Page from the repository:** `uv run nhseed page --probe-jar ~/.cache/nhseed-phase3/jars/v0.18.0/worldgenprobe-0.18.0.jar
+  --fix-jar ~/.cache/nhseed-phase3/jars/v0.18.0/gtnhdeterminism-0.18.0.jar --prism-dir ~/.cache/nhseed-phase3/prism-test
   --data-dir ~/.cache/nhseed-phase3/page-data` prints the address. `prism-test` has a copy of the 2.9.2 instance with
   the new fix jar.
 - **Icon:** `~/.cache/nhseed-phase3/logo/lens.py` renders the magnifying glass around a part of the painting. The user

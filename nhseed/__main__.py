@@ -6,9 +6,9 @@ servers, and `nhseed resume` continues the search.
 
 Usage:
     $ nhseed search --instance GT_New_Horizons_2.9.2_Java_17-26 --condition blacksmith-300 --seeds 2000 \\
-          --probe-jar worldgenprobe-0.18.jar
+          --probe-jar worldgenprobe-0.18.0.jar
     $ nhseed estimate --instance GT_New_Horizons_2.9.2_Java_17-26 --condition my-condition.json
-    $ nhseed page --probe-jar worldgenprobe-0.18.jar --fix-jar gtnhdeterminism-0.18.jar
+    $ nhseed page --probe-jar worldgenprobe-0.18.0.jar --fix-jar gtnhdeterminism-0.18.0.jar
     $ nhseed resume ~/.cache/nhseed/searches/2026-12-30-143000-blacksmith-300
 
 Exit codes:
@@ -29,10 +29,10 @@ from pathlib import Path
 
 from nhseed import (
     conditions,
-    corpus,
     determinism,
     field_logging,
     host,
+    odds,
     result_text,
     search_folder,
     search_setup,
@@ -45,6 +45,7 @@ from nhseed.search_folder import SearchFolder
 from nhseed.server_process import CORES_PER_SERVER
 from nhseed.vocabulary import (
     ByteCount,
+    CorpusError,
     NhseedError,
     ProbeJars,
     ResourceLimits,
@@ -207,9 +208,13 @@ def printEstimate(args: argparse.Namespace, data_dir: Path) -> None:
     """
     condition = conditions.readCondition(args.condition)
     instance = determinism.findInstance(args.instance)
-    corpus_path = corpus.buildCorpusPath(instance.pack_version, args.world_type or instance.default_world_type)
-    counts = corpus.countPasses(corpus.readCorpus(corpus_path), condition)
-    print(result_text.formatEstimate(condition, counts, search_folder.predictSpeed(data_dir / 'searches', condition)))
+    world_type = args.world_type or instance.default_world_type
+    data = odds.readOddsData(instance.pack_version, world_type)
+    if data is None:
+        raise CorpusError(f'the app does not have a corpus for {world_type} worlds of pack {instance.pack_version}')
+    estimated = odds.estimateOdds(data, condition)
+    speed = search_folder.predictSpeed(data_dir / 'searches', condition)
+    print(result_text.formatEstimate(condition, estimated, speed))
 
 
 def runSearch(folder_path: Path, data_dir: Path, args: argparse.Namespace) -> int:

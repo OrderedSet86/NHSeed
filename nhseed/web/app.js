@@ -7,11 +7,11 @@ const WIDE = matchMedia("(min-width: 1240px)");
 const STACKED = matchMedia("(max-width: 900px)");
 
 const ui = {
-  view: "loading", setup: null, instance: null, worldType: null, freeRamGb: 0,
+  view: "loading", setup: null, instance: null, worldType: null, listedTypes: {}, freeRamGb: 0,
   condition: { title: "", filters: [], rankByLoot: false }, settings: { seeds: 20000, servers: 1, reserveGb: 10, keepAwake: true },
   runs: [], viewedId: null, viewed: null, limits: null, earlierSeeds: new Set(), isStopping: false,
   query: "", selectedSeed: null, sort: { index: null, descending: false }, onlyStarred: false, openFilter: null, openPanels: new Set(),
-  dialog: null, disconnected: false, error: "", routemap: null, routemaps: [], routemapSeconds: 0, routemapSeed: null, seedText: "", viewAfterInstance: "setup",
+  dialog: null, editedFilter: null, listErrors: [], disconnected: false, error: "", routemap: null, routemaps: [], routemapSeconds: 0, routemapSeed: null, seedText: "", viewAfterInstance: "setup",
 };
 
 /// requests
@@ -252,6 +252,7 @@ async function resumeRun(moreSeeds) {
 const ACTIONS = {
   "open-view": (view) => {
     ui.view = view;
+    ui.listedTypes = {};
     if (view !== "instances") ui.viewAfterInstance = view === "routemaps" ? view : "setup";
     if (view === "runs" && ui.runs.length) viewRun(ui.viewedId ?? (findActive(ui) ?? ui.runs[0]).id);
   },
@@ -263,11 +264,28 @@ const ACTIONS = {
     ui.view = ui.viewAfterInstance;
   },
   "open-presets": () => { ui.dialog = "presets"; },
-  "open-filters": () => {
-    ui.query = "";
-    ui.dialog = "filters";
-    const query = document.getElementById("query");
-    if (query) query.value = "";
+  "open-filters": () => openSearchDialog("filters"),
+  "open-items": (index) => {
+    ui.editedFilter = ui.condition.filters[index];
+    openSearchDialog("items");
+  },
+  "pick-item": (index) => {
+    ui.editedFilter.items = listItems(ui.query)[index].value;
+    ui.dialog = null;
+  },
+  "open-item-list": (index) => openItemList(ui.condition.filters[index]),
+  "use-item-list": () => {
+    const { wantedItems, errors } = parseItemList(document.getElementById("item-list").value);
+    ui.listErrors = errors.length || wantedItems.length ? errors : ["The list is empty"];
+    if (ui.listErrors.length) return;
+    changeWantedItems(ui.editedFilter, wantedItems);
+    if (!ui.condition.filters.includes(ui.editedFilter)) addFilter(ui.editedFilter);
+    ui.dialog = null;
+  },
+  "open-list-file": () => document.getElementById("list-file").click(),
+  "copy-list-prompt": () => {
+    navigator.clipboard.writeText(buildItemListPrompt());
+    showToast("Prompt copied. Write the items that you want at the end", null, 5000);
   },
   "close-dialog": () => { ui.dialog = null; },
   "toggle-panel": (panel) => {
@@ -285,8 +303,12 @@ const ACTIONS = {
     ui.dialog = null;
   },
   "add-filter": (index) => {
-    ui.condition.filters.push(structuredClone(listCatalogue(ui.query)[index].filter));
-    ui.openFilter = ui.condition.filters.length - 1;
+    const filter = structuredClone(listCatalogue(ui.query)[index].filter);
+    if (filter.wanted_items) {
+      openItemList(filter);
+      return;
+    }
+    addFilter(filter);
     ui.dialog = null;
   },
   "remove-filter": (index) => {
@@ -369,6 +391,35 @@ const ACTIONS = {
   },
 };
 
+function addFilter(filter) {
+  ui.condition.filters.push(filter);
+  ui.openFilter = ui.condition.filters.length - 1;
+}
+
+function openSearchDialog(dialog) {
+  Object.assign(ui, { query: "", dialog });
+  const query = document.getElementById("query");
+  if (query) query.value = "";
+}
+
+function openItemList(filter) {
+  Object.assign(ui, { editedFilter: filter, listErrors: [], dialog: "item-list" });
+  // the text field is on the page after the next render()
+  queueMicrotask(() => {
+    const field = document.getElementById("item-list");
+    field.value = filter.wanted_items.length ? formatItemList(filter.wanted_items) : "";
+    field.focus();
+  });
+}
+
+/** A limit of all items stays a limit of all items. */
+function changeWantedItems(filter, wantedItems) {
+  const wantsAll = readLimit(filter) >= filter.wanted_items.length;
+  filter.wanted_items = wantedItems;
+  if (wantsAll || readLimit(filter) > wantedItems.length) filter.minimum = wantedItems.length;
+  if (readBand(filter) > filter.minimum) delete filter.near_miss_minimum;
+}
+
 function buildRoutemapAddress(path) {
   return `/routemaps/${TOKEN}/${path}`;
 }
@@ -387,8 +438,8 @@ function moveSelection(step) {
 
 function setLimit(filter, role, value) {
   const [limitKey, bandKey] = readLimitKeys(filter);
-  const [low, high] = MEASURES[filter.measure].range;
-  const highest = isDistance(filter) ? high : Infinity;
+  const [low, high] = readRange(filter);
+  const highest = isDistance(filter) || filter.wanted_items ? high : Infinity;
   const clamp = (number) => Math.min(highest, Math.max(Math.max(1, low), number));
   const direction = isDistance(filter) ? 1 : -1;
   const bandWidth = Math.abs(readBand(filter) - readLimit(filter));
@@ -445,6 +496,10 @@ function applyChange(input) {
   } else if (dataset.choice) {
     const { choices } = MEASURES[filter.measure].options.find(({ field }) => field === dataset.choice);
     if (Number(input.value) >= 0) filter[dataset.choice] = choices[input.value].value;
+  } else if (input.id.startsWith("world-type-")) {
+    ui.listedTypes[ui.setup.instances[input.id.replace("world-type-", "")].name] = input.value;
+  } else if (input.id === "list-file") {
+    readListFile(input);
   } else if (input.id === "routemap-world-type") {
     changeWorldType(input.value);
   } else if (dataset.rankByLoot) {
@@ -457,6 +512,14 @@ function applyChange(input) {
     input.value = formatCount(ui.settings.seeds);
   }
   render();
+}
+
+async function readListFile(input) {
+  const [file] = input.files;
+  if (!file) return;
+  document.getElementById("item-list").value = await file.text();
+  // when the field still has the file, a second choice of the file doesn't start a change event
+  input.value = "";
 }
 
 /// start
@@ -487,7 +550,10 @@ document.addEventListener("input", ({ target }) => applyInput(target));
 document.addEventListener("change", ({ target }) => applyChange(target));
 document.addEventListener("pointerover", highlightFilter);
 document.addEventListener("focusin", highlightFilter);
-document.getElementById("dialog").addEventListener("close", () => { ui.dialog = null; });
+document.getElementById("dialog").addEventListener("close", ({ target }) => {
+  // the close event is asynchronous, so the next dialog can be open
+  if (!target.open) ui.dialog = null;
+});
 for (const query of [WIDE, STACKED]) query.addEventListener("change", render);
 
 async function pollForever() {

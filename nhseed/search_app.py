@@ -25,16 +25,16 @@ from nhseed import (
     conditions,
     corpus,
     determinism,
-    estimates,
     host,
     measures,
+    odds,
     ranking,
     routemaps,
     search_folder,
     search_setup,
     server_files,
 )
-from nhseed.corpus import Corpus
+from nhseed.odds import OddsData
 from nhseed.routemaps import FREE_DISK_GIB, RoutemapMaker, RoutemapRequest, SearchView
 from nhseed.scheduler import Scheduler
 from nhseed.search_folder import SearchFolder
@@ -137,11 +137,11 @@ class SearchApp:
             ServerSetupError: Prism doesn't have the instance.
         """
         instance = determinism.findInstance(instance_name, self._prism_dir)
-        sample = _readCorpus(corpus.buildCorpusPath(instance.pack_version, world_type))
+        data = _readOddsData(instance.pack_version, world_type)
         parsed = [_parseCondition(raw_condition) for raw_condition in raw_conditions]
         return [
             {
-                **_estimateCondition(condition, sample),
+                **_estimateCondition(condition, data),
                 'speed': _describeSpeed(search_folder.predictSpeed(self._data_dir / 'searches', condition)),
             }
             for condition in parsed
@@ -382,7 +382,7 @@ class SearchApp:
             'corpora': [
                 world_type
                 for world_type in instance.world_types
-                if corpus.buildCorpusPath(instance.pack_version, world_type).is_file()
+                if corpus.listCorpusPaths(instance.pack_version, world_type)
             ],
         }
 
@@ -456,9 +456,9 @@ def _createState(seed_count: int) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=4)
-def _readCorpus(corpus_path: Path) -> Corpus | None:
+def _readOddsData(pack_version: str | None, world_type: str) -> OddsData | None:
     try:
-        return corpus.readCorpus(corpus_path)
+        return odds.readOddsData(pack_version, world_type)
     except CorpusError:
         return None
 
@@ -484,17 +484,16 @@ def _describeCondition(condition: Condition, title: str) -> dict[str, object]:
     return {'title': title, 'filters': raw_condition['filters'], 'rankByLoot': condition.loot_ranking is not None}
 
 
-def _estimateCondition(condition: Condition, sample: Corpus | None) -> dict[str, object]:
-    if sample is None:
+def _estimateCondition(condition: Condition, data: OddsData | None) -> dict[str, object]:
+    if data is None:
         return {'kind': 'no_corpus', 'shares': [None] * len(conditions.listFilters(condition))}
-    counts = corpus.countPasses(sample, condition)
-    rate = estimates.estimatePassRate(counts.inside_limits, counts.seeds)
+    estimated = odds.estimateOdds(data, condition)
     filter_count = len(conditions.listFilters(condition))
-    unknown_count = len(counts.labels_without_data)
+    unknown_count = len(estimated.labels_without_data)
     return {
         'kind': 'full' if unknown_count == 0 else 'none' if unknown_count == filter_count else 'partial',
-        'rate': {'passes': counts.inside_limits, 'seeds': counts.seeds, 'low': rate.low, 'high': rate.high},
-        'generatedShare': counts.inside_bands / counts.seeds if unknown_count < filter_count else 0,
+        'rate': {'share': estimated.match.share, 'low': estimated.match.low, 'high': estimated.match.high},
+        'generatedShare': estimated.generated.share if unknown_count < filter_count else 0,
     }
 
 
@@ -520,15 +519,23 @@ def _describeCheckedSeed(checked: CheckedSeed) -> dict[str, object]:
 def _describeFinding(finding: Finding | None) -> dict[str, object]:
     MAX_PLACES = 10
     if finding is None:
-        return {'value': None, 'position': None, 'places': [], 'morePlaces': 0}
+        return {'value': None, 'position': None, 'places': [], 'morePlaces': 0, 'missingItems': []}
+    # a player needs each chest of an item list
+    has_contents = any(place.contents for place in finding.places)
+    places = finding.places if has_contents else finding.places[:MAX_PLACES]
     return {
         'value': round(finding.value),
         'position': _describePosition(finding.position),
         'places': [
-            {'value': round(place.value), 'position': _describePosition(place.position)}
-            for place in finding.places[:MAX_PLACES]
+            {
+                'value': round(place.value),
+                'position': _describePosition(place.position),
+                'contents': [{'name': item.name, 'count': item.count} for item in place.contents],
+            }
+            for place in places
         ],
-        'morePlaces': max(0, len(finding.places) - MAX_PLACES),
+        'morePlaces': len(finding.places) - len(places),
+        'missingItems': finding.missing_items,
     }
 
 

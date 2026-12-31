@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -13,12 +15,14 @@ from nhseed import determinism, ranking
 from nhseed.vocabulary import (
     BiomePairFilter,
     ChestItemFilter,
+    ChestStageFilter,
     ClayFilter,
     Condition,
     ConditionError,
     CovenCircleFilter,
     EnchantingTableFilter,
     Finding,
+    ItemCount,
     LootValueFilter,
     OreVeinFilter,
     Place,
@@ -29,6 +33,7 @@ from nhseed.vocabulary import (
     Seed,
     SeedMatch,
     StructureChestFilter,
+    StructureListFilter,
     VillagePieceFilter,
     WaterFilter,
 )
@@ -220,7 +225,7 @@ def addHeights(match: SeedMatch, report: determinism.Report) -> SeedMatch:
 
 def _addFindings(
     match: SeedMatch,
-    filters: Iterable[StructureChestFilter | ReportFilter],
+    filters: Iterable[ChestStageFilter | ReportFilter],
     findings: Iterable[Finding | None],
 ) -> SeedMatch | None:
     passed = []
@@ -233,7 +238,7 @@ def _addFindings(
 
 def measureChests(condition: Condition, spawn: Position, row: Mapping[str, Any]) -> list[Finding | None]:
     chests = _listChests(row)
-    return [_countStructureItems(entry, spawn, chests) for entry in condition.chest_filters]
+    return [_measureStructureChests(entry, spawn, chests) for entry in condition.chest_filters]
 
 
 def measureReport(condition: Condition, spawn: Position, report: determinism.Report) -> list[Finding | None]:
@@ -317,6 +322,14 @@ def _containsColumn(piece_box: str, block_position: tuple[int, int, int]) -> boo
     return west <= x <= east and north <= z <= south
 
 
+def _measureStructureChests(entry: ChestStageFilter, spawn: Position, chests: list[Mapping[str, Any]]) -> Finding:
+    match entry:
+        case StructureChestFilter():
+            return _countStructureItems(entry, spawn, chests)
+        case StructureListFilter():
+            return _checkWantedItems(entry, spawn, chests)
+
+
 def _countStructureItems(
     entry: StructureChestFilter,
     spawn: Position,
@@ -332,6 +345,46 @@ def _countStructureItems(
     return Finding(fullest.value, fullest.position)
 
 
+def _checkWantedItems(entry: StructureListFilter, spawn: Position, chests: list[Mapping[str, Any]]) -> Finding:
+    """Return the chests that a player needs for the items. The nearest chest is first.
+
+    `places` leaves out a chest when the fuller chests have the minimum of each item in the chest.
+    """
+    stacks_by_position: dict[Position, Counter[str]] = defaultdict(Counter)
+    for chest in chests:
+        position = _readChestPosition(chest)
+        if measureChunkDistance(spawn, position) <= entry.radius_chunks:
+            for item in chest.get('items', []):
+                stacks_by_position[position][f'{item["id"]}:{item["d"]}'] += item['n']
+
+    contents: dict[Position, list[ItemCount]] = defaultdict(list)
+    needed: set[Position] = set()
+    missing_items = []
+    for wanted in entry.wanted_items:
+        counts = {position: sum(stacks[key] for key in wanted.items) for position, stacks in stacks_by_position.items()}
+        filled = _rankFilledChests(counts, spawn)
+        for position in filled:
+            contents[position].append(ItemCount(wanted.name, counts[position]))
+        sums = itertools.accumulate(counts[position] for position in filled)
+        needed_count = next((index for index, total in enumerate(sums, start=1) if total >= wanted.minimum), None)
+        if needed_count is None:
+            missing_items.append(wanted.name)
+        else:
+            needed.update(filled[:needed_count])
+
+    places = tuple(
+        Place(position, sum(item.count for item in contents[position]), tuple(contents[position]))
+        for position in sorted(needed, key=lambda position: _measureDistance(spawn, position))
+    )
+    return Finding(len(entry.wanted_items) - len(missing_items), None, places, tuple(missing_items))
+
+
+def _rankFilledChests(counts: Mapping[Position, int], spawn: Position) -> list[Position]:
+    """The order is the count from high to low, and then the distance."""
+    filled = [position for position, count in counts.items() if count]
+    return sorted(filled, key=lambda position: (-counts[position], _measureDistance(spawn, position)))
+
+
 def _listItemChests(
     entry: StructureChestFilter | ChestItemFilter,
     spawn: Position,
@@ -341,7 +394,7 @@ def _listItemChests(
     for chest in chests:
         position = _readChestPosition(chest)
         item_count = sum(item['n'] for item in chest.get('items', []) if f'{item["id"]}:{item["d"]}' in entry.items)
-        if item_count and _measureChunkDistance(spawn, position) <= entry.radius_chunks:
+        if item_count and measureChunkDistance(spawn, position) <= entry.radius_chunks:
             item_chests.append(Place(position, item_count))
     return item_chests
 
@@ -366,7 +419,7 @@ def _readChestPosition(chest: Mapping[str, Any]) -> Position:
     return Position(x, z, y)
 
 
-def _measureChunkDistance(spawn: Position, position: Position) -> int:
+def measureChunkDistance(spawn: Position, position: Position) -> int:
     return max(abs((position.x >> 4) - (spawn.x >> 4)), abs((position.z >> 4) - (spawn.z >> 4)))
 
 

@@ -1,4 +1,4 @@
-"""Measure random seeds on prefilter servers, and store the values as a corpus for `nhseed estimate`.
+"""Measure random seeds on prefilter servers, and store the values as a corpus.
 
 The sweep has a folder with one corpus file for each batch of seeds. A second run with the same arguments skips the
 batches that have a file, so a stopped sweep continues. The seeds of a batch depend on the batch number only.
@@ -75,7 +75,7 @@ def parseArguments() -> argparse.Namespace:
     parser.add_argument('--servers', type=int, default=1, help='servers at the same time (default 1)')
     parser.add_argument('--ram-reserve', type=float, default=10, metavar='GIB', help='RAM that stays free (default 10)')
     parser.add_argument('--data-dir', type=Path, default=Path('~/.cache/nhseed'))
-    parser.add_argument('--out', type=Path, help='corpus file (default: the file that `nhseed estimate` reads)')
+    parser.add_argument('--out', type=Path, help='corpus file (default: corpus.npz in the sweep folder)')
     return parser.parse_args()
 
 
@@ -122,7 +122,7 @@ def buildCorpus(args: argparse.Namespace, data_dir: Path) -> Path:
         for _, worker in workers.values():
             worker.server.stop()
 
-    corpus_path: Path = args.out or corpus.buildCorpusPath(instance.pack_version, args.world_type)
+    corpus_path: Path = args.out or sweep_dir / 'corpus.npz'
     parts = [corpus.readCorpus(buildPartPath(sweep_dir, number)) for number in batch_numbers]
     corpus.storeCorpus(corpus.mergeCorpora(parts), corpus_path)
     return corpus_path

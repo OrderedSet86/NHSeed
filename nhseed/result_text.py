@@ -23,8 +23,8 @@ from __future__ import annotations
 import math
 
 from nhseed import conditions, estimates, ranking
-from nhseed.corpus import PassCounts
 from nhseed.estimates import PassRate
+from nhseed.odds import Odds
 from nhseed.search_folder import SearchFolder
 from nhseed.vocabulary import Condition, Finding, Limit, LimitKind, SearchSpeed, SearchSummary
 
@@ -55,16 +55,14 @@ def formatResults(folder: SearchFolder, summary: SearchSummary) -> str:
     return '\n'.join(lines)
 
 
-def formatEstimate(condition: Condition, counts: PassCounts, speed: SearchSpeed) -> str:
-    match_rate = estimates.estimatePassRate(counts.inside_limits, counts.seeds)
-    generated_rate = estimates.estimatePassRate(counts.inside_bands, counts.seeds)
+def formatEstimate(condition: Condition, odds: Odds, speed: SearchSpeed) -> str:
     lines = [
-        f'{condition.name}, from the values of {counts.seeds} random seeds',
-        f'inside the limits: {_formatRate(match_rate)}',
-        f'full generation:   {_formatRate(generated_rate)}',
+        f'{condition.name}, from the values of {odds.checked_seeds} random seeds',
+        f'inside the limits: {_formatRate(odds.match)}',
+        f'full generation:   {_formatRate(odds.generated)}',
     ]
-    if counts.labels_without_data:
-        labels = ', '.join(counts.labels_without_data)
+    if odds.labels_without_data:
+        labels = ', '.join(odds.labels_without_data)
         lines.append(f'not enough data for {labels}. The rates are for the other filters')
         return '\n'.join(lines)
     if speed.prefilter_seconds_per_seed is None or speed.warm_seconds_per_seed is None:
@@ -72,8 +70,8 @@ def formatEstimate(condition: Condition, counts: PassCounts, speed: SearchSpeed)
         return '\n'.join(lines)
 
     time = estimates.estimateMatchTime(
-        match_rate,
-        counts.inside_bands / counts.seeds,
+        odds.match,
+        odds.generated.share,
         speed.prefilter_seconds_per_seed,
         speed.warm_seconds_per_seed,
     )
@@ -95,11 +93,9 @@ def _formatFinding(limit: Limit, finding: Finding) -> str:
 
 
 def _formatRate(rate: PassRate) -> str:
-    if rate.passes == 0:
+    if rate.share == 0:
         return f'at most {_formatShare(rate.high)} of the seeds'
-    return (
-        f'{_formatShare(rate.passes / rate.seeds)} of the seeds, {_formatShare(rate.low)} to {_formatShare(rate.high)}'
-    )
+    return f'{_formatShare(rate.share)} of the seeds, {_formatShare(rate.low)} to {_formatShare(rate.high)}'
 
 
 def _formatShare(share: float) -> str:

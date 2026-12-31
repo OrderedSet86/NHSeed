@@ -20,6 +20,7 @@ from nhseed.vocabulary import (
     Condition,
     ConditionError,
     Finding,
+    ItemCount,
     ItemKey,
     Limit,
     LimitKind,
@@ -34,7 +35,9 @@ from nhseed.vocabulary import (
     Seed,
     SeedMatch,
     StructureChestFilter,
+    StructureListFilter,
     VillagePieceFilter,
+    WantedItem,
 )
 
 
@@ -45,6 +48,11 @@ PLATE = ItemKey('TConstruct:heavyPlate:15')
 def buildPlateChest(x: int, plate_count: int) -> dict[str, Any]:
     plate = {'id': 'TConstruct:heavyPlate', 'd': 15, 'n': plate_count, 'name': 'Alumite Large Plate'}
     return {'pos': [x, 20, 0], 'items': [plate]}
+
+
+def buildPlatePlace(x: int, plate_count: int) -> Place:
+    # the nominal height of a village chest isn't in the result
+    return Place(Position(x, 0, 20 if x > 0 else None), plate_count, (ItemCount('Plate', plate_count),))
 
 
 # from top to bottom, the chests are 3, 5, 2, and 7 chunks from the spawn chunk
@@ -156,6 +164,22 @@ def testStructureChestCountsItemsInsideTheRadius(one_chest: bool, expected: Find
     match = measures.matchChests(Condition('test', (), (), (entry,)), SPAWN_ONLY_MATCH, CHEST_ROW)
     assert match is not None
     assert match.findings == (expected,)
+
+
+@pytest.mark.parametrize(
+    ('minimum', 'expected'),
+    [
+        (2, Finding(1, None, (buildPlatePlace(-40, 2),), ('Diamond',))),
+        # the chest with 1 plate isn't needed for 4 plates
+        (4, Finding(1, None, (buildPlatePlace(-40, 2), buildPlatePlace(80, 2)), ('Diamond',))),
+        (6, None),
+    ],
+)
+def testItemListHasTheChestsThatAreNeeded(minimum: int, expected: Finding | None) -> None:
+    wanted_items = (WantedItem('Plate', (PLATE,), minimum), WantedItem('Diamond', (ItemKey('minecraft:diamond:0'),), 1))
+    entry = StructureListFilter('list', Limit(LimitKind.AT_LEAST, 1, 1), wanted_items, 5)
+    match = measures.matchChests(Condition('test', (), (), (entry,)), SPAWN_ONLY_MATCH, CHEST_ROW)
+    assert (match and match.findings) == (expected and (expected,))
 
 
 def testChestInAPieceThatRwg2DoesNotBuildDoesNotCount() -> None:

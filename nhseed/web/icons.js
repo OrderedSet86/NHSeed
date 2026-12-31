@@ -93,6 +93,9 @@ const MODELS = {
     box(1, 6, 1, 10, 9, 10, (x, y) => (y === 8 ? "#c48d42" : "#a8702c")),
     box(9, 4, 5, 11, 7, 6, "#c7a7ff"),
   ],
+  structure_chest_list: () => [
+    ...MODELS.structure_chest_item(), box(2, 9, 2, 5, 11, 5, "#63e3d3"), box(6, 9, 3, 9, 11, 6, "#f2c33c"), box(3, 9, 6, 6, 11, 9, "#e0392b"),
+  ],
   biome_pair: () => [
     box(0, 0, 0, 5, 3, 10, speckle("#e3cf8e", "#d2ba72", 4)), box(5, 0, 0, 10, 3, 10, speckle("#3f7d4a", "#5f9352", 3)),
     box(2, 3, 3, 3, 7, 4, "#4f8a3c"), box(7, 3, 4, 8, 6, 5, "#6b4a28"), box(6, 6, 3, 9, 9, 6, "#2f6b3a"),
@@ -123,6 +126,7 @@ const SYMBOLS = {
   warning: '<path d="M8 2.2L14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
+  search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4L14 14"/>',
 };
 
 /** An even size with an odd arm width would have arms of two lengths, because the browser rounds to whole pixels. */

@@ -88,6 +88,23 @@ class StructureChestFilter:
 
 
 @dataclass(frozen=True)
+class WantedItem:
+    name: str
+    items: tuple[ItemKey, ...]
+    minimum: int
+
+
+@dataclass(frozen=True)
+class StructureListFilter:
+    """Count of the wanted items that the chests of villages and Roguelike dungeons have in the minimum number."""
+
+    label: str
+    limit: Limit
+    wanted_items: tuple[WantedItem, ...]
+    radius_chunks: int
+
+
+@dataclass(frozen=True)
 class ClayFilter:
     """Count of clay blocks around the spawn chunk."""
 
@@ -143,6 +160,8 @@ class LootRanking:
 
 # the values of these filters are in the rows of the site stage
 PrefilterFilter = VillagePieceFilter | EnchantingTableFilter | CovenCircleFilter | WaterFilter | BiomePairFilter
+# the values of these filters are in the rows of the chest stage
+ChestStageFilter = StructureChestFilter | StructureListFilter
 # the values of these filters are in the full generation reports
 ReportFilter = ClayFilter | OreVeinFilter | ChestItemFilter | LootValueFilter
 
@@ -152,7 +171,7 @@ class Condition:
     name: str
     prefilter_filters: tuple[PrefilterFilter, ...]
     report_filters: tuple[ReportFilter, ...]
-    chest_filters: tuple[StructureChestFilter, ...] = ()
+    chest_filters: tuple[ChestStageFilter, ...] = ()
     loot_ranking: LootRanking | None = None
 
 
@@ -165,10 +184,18 @@ class Position:
 
 
 @dataclass(frozen=True)
+class ItemCount:
+    name: str
+    count: int
+
+
+@dataclass(frozen=True)
 class Place:
     position: Position
     # items or loot value of a chest, or distance to a biome square in blocks
     value: float
+    # the wanted items in the chest
+    contents: tuple[ItemCount, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -177,8 +204,10 @@ class Finding:
     value: float
     # null for a value of more than one place
     position: Position | None
-    # the chests of a sum, or the dry square and the humid square of a pair
+    # the chests of a sum, the chests with the wanted items, or the dry square and the humid square of a pair
     places: tuple[Place, ...] = ()
+    # names of the wanted items that the chests don't have in the minimum number
+    missing_items: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -312,8 +341,10 @@ class SearchSummary:
 
 
 class ServerActivity(Enum):
-    BOOTING = 'booting'
+    BOOTING_CHECKS = 'booting_checks'
+    BOOTING_WORLDS = 'booting_worlds'
     CHECKING = 'prefilter'
+    STARTING_WORLD = 'starting_world'
     GENERATING = 'generating'
     IDLE = 'idle'
 

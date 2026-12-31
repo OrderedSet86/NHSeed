@@ -39,7 +39,7 @@ def testKnownIntervals(
 
 
 def testMatchTimeCountsTheGeneratedWorldsOfRejectedSeeds() -> None:
-    rate = estimates.PassRate(passes=10, seeds=100, low=0.05, high=0.2)
+    rate = estimates.PassRate(share=0.1, low=0.05, high=0.2)
     time = estimates.estimateMatchTime(rate, 0.5, prefilter_seconds_per_seed=1, warm_seconds_per_seed=8)
     assert (time.shortest_seconds, time.longest_seconds) == (25, 100)
 

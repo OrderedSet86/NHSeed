@@ -25,6 +25,15 @@ CHEST_FILTER = {
 CLAY_FILTER = {'measure': 'clay_blocks', 'label': 'a', 'radius_chunks': 8, 'minimum': 2000}
 
 
+LIST_FILTER = {
+    'measure': 'structure_chest_list',
+    'label': 'list',
+    'wanted_items': [{'name': 'Diamond', 'items': ['minecraft:diamond:0'], 'minimum': 5}],
+    'radius_chunks': 60,
+    'minimum': 1,
+}
+
+
 @given(conditions_with_prefilter)
 def testConditionRoundTripsThroughItsFile(condition: Condition) -> None:
     assert conditions.parseCondition(conditions.formatCondition(condition)) == condition
@@ -39,7 +48,7 @@ def testSampleOfTheDocstringIsACondition() -> None:
     assert conditions.__doc__ is not None
     sample = conditions.__doc__[conditions.__doc__.index('{') : conditions.__doc__.index('A limit is hard')]
     condition = conditions.parseCondition(sample)
-    assert len(conditions.listFilters(condition)) == 10
+    assert len(conditions.listFilters(condition)) == 11
     assert condition.loot_ranking is not None
 
 
@@ -64,6 +73,9 @@ def testLimitWithoutANearMissValueIsHard() -> None:
         {'measure': 'chest_item', 'label': 'a', 'items': ['diamond'], 'radius_chunks': 8, 'minimum': 1},
         {**CHEST_FILTER, 'radius_chunks': 61},
         {**CHEST_FILTER, 'one_chest': 1},
+        {**LIST_FILTER, 'wanted_items': []},
+        {**LIST_FILTER, 'minimum': 2},
+        {**LIST_FILTER, 'wanted_items': [{'name': 'Diamond', 'items': ['minecraft:diamond:0'], 'minimum': 0}]},
         {'measure': 'biome_pair', 'label': 'a', 'limit_blocks': 200, 'max_gap_chunks': -1},
         {'measure': 'loot_value', 'label': 'a', 'item_values': {}, 'radius_chunks': 8, 'minimum': 1},
         {'measure': 'loot_value', 'label': 'a', 'item_values': 'no-such-table', 'radius_chunks': 8, 'minimum': 1},

@@ -16,6 +16,8 @@ function formatCount(count) {
 }
 
 function formatOneIn(share) {
+  // 10 in 10 would be a promise
+  if (share > 0.4) return `${Math.min(9, Math.round(share * 10))} in 10`;
   const seeds = 1 / share;
   const unit = seeds < 20 ? 1 : 10 ** (Math.floor(Math.log10(seeds)) - 1);
   return `1 in ${formatCount(Math.round(seeds / unit) * unit)}`;
@@ -63,7 +65,8 @@ function renderTrack(filter, range, inputs) {
 function describeMeasured(filter, rejected = 0) {
   const { measured, hint } = MEASURES[filter.measure];
   const area = filter.radius_chunks === undefined ? "" : ` ${formatArea(filter.radius_chunks)}`;
-  return `<p class="measured" title="${hint}">${filter.one_chest ? "in one chest inside" : measured}${area}${rejected ? ` · rejected ${formatCount(rejected)}` : ""}</p>`;
+  const listed = filter.wanted_items ? `of ${filter.wanted_items.length} ` : "";
+  return `<p class="measured" title="${hint}">${listed}${filter.one_chest ? "in one chest inside" : measured}${area}${rejected ? ` · rejected ${formatCount(rejected)}` : ""}</p>`;
 }
 
 function explainLimit(filter) {
@@ -92,7 +95,7 @@ function renderNotice(kind, title, buttons = "", detail = "") {
 /// header
 
 function renderHeader(ui) {
-  const brand = `<span class="brand">${drawIcon("village_piece", "smeltery", 32)} Seed Search</span>`;
+  const brand = `<span class="brand"><img src="icon.png" width="32" height="32" alt=""> Seed Search</span>`;
   if (!ui.instance) return brand;
   const active = findActive(ui);
   const tab = (view, text) => renderButton("open-view", text, { value: view, style: "tab", attributes: ui.view === view ? 'aria-current="page"' : "" });
@@ -143,15 +146,17 @@ function renderInstances(ui) {
 function renderInstance(instance, index, ui) {
   const chosen = ui.instance?.name === instance.name;
   const usable = instance.packVersion !== null;
+  const worldType = ui.listedTypes[instance.name] ?? (chosen ? ui.worldType : instance.worldTypes[0]);
   const warnings = [
     usable ? "" : "The name of the instance has no pack version, such as 2.9.2",
     instance.fixMod ? "" : "Needs the gtnhdeterminism mod, or your worlds will differ from the results",
     instance.supportsCoven ? "" : "gtnhdeterminism is too old for coven circles",
-    instance.corpora.length ? "" : "No odds",
+    instance.corpora.includes(worldType) ? "" : "No odds",
   ].filter(Boolean);
+  const pickStyle = warnings.length ? "primary" : "primary good";
   return `<li class="instance-row"><div><h2>${escapeHtml(instance.name)}</h2>${warnings.map((warning) => `<p class="warning">${drawSymbol("warning")} ${warning}</p>`).join("")}</div>
-    ${renderWorldTypes(`world-type-${index}`, instance.worldTypes, chosen ? ui.worldType : null)}
-    ${renderButton("pick-instance", chosen ? "Keep" : "Use", { value: index, style: usable && !chosen ? "primary" : "", attributes: usable ? "" : "disabled" })}</li>`;
+    ${renderWorldTypes(`world-type-${index}`, instance.worldTypes, worldType)}
+    ${renderButton("pick-instance", chosen ? "Keep" : "Use", { value: index, style: usable && !chosen ? pickStyle : "", attributes: usable ? "" : "disabled" })}</li>`;
 }
 
 function renderWorldTypes(id, types, chosenType) {
@@ -169,26 +174,24 @@ function renderSetupSide(ui) {
 }
 
 /** Return why the sample seeds can't have odds for the filter. */
-function explainMissingOdds(filter) {
-  return MEASURES[filter.measure].stage === "prefilter" ? "Odds unknown for this filter" : "Odds unknown before worlds are generated";
-}
-
 function renderFilter(filter, index, ui) {
   const open = ui.openFilter === index;
   const outdated = filter.measure === "coven_circle" && !ui.instance.supportsCoven;
   const name = escapeHtml(nameFilter(filter));
   const estimate = findEstimate(ui, { filters: [filter] });
   const odds = outdated ? `<span class="warning" title="Needs a newer gtnhdeterminism mod">${drawSymbol("warning")}</span>`
-    : estimate?.kind === "full" ? `<span class="soft" title="Seeds that pass this filter alone">${formatOdds(estimate.rate)}</span>` : "";
+    : estimate?.kind === "full" ? `<span class="soft" title="Seeds that pass this filter alone">${estimate.rate.share ? formatOneIn(estimate.rate.share) : "Not seen"}</span>` : "";
   return `<li class="filter ${open ? "open" : ""}" data-filter="${index}" id="filter-${index}">
     <div class="filter-head">${renderButton("toggle-filter", `${drawFilterIcon(filter, 32)}<span>${name}</span>`, { value: index, style: "filter-name", attributes: `aria-expanded="${open}" title="${name}"` })}${odds}
       ${renderLimitInput(filter, index, "limit", readLimit(filter), explainLimit(filter))}
       ${renderButton("toggle-filter", drawSymbol("chevron"), { value: `${index}-options`, style: "icon-button", attributes: `aria-expanded="${open}" aria-label="Options of ${name}"` })}</div>
-    ${describeMeasured(filter)}${renderLimitSlider(filter, index, MEASURES[filter.measure])}${open ? renderFilterOptions(filter, index) : ""}</li>`;
+    ${describeMeasured(filter)}${renderLimitSlider(filter, index)}${open ? renderFilterOptions(filter, index) : ""}</li>`;
 }
 
 /** The second handle is the edge of the near-miss band. */
-function renderLimitSlider(filter, index, { range: [low, high], step }) {
+function renderLimitSlider(filter, index) {
+  const [low, high] = readRange(filter);
+  const { step } = MEASURES[filter.measure];
   const slider = (role, value, label) => `<input type="range" class="${role}" min="${low}" max="${high}" step="${step}" value="${value}" data-limit="${role}" data-index="${index}" id="${role}-slider-${index}" aria-label="${label}">`;
   return renderTrack(filter, [low, high], (hasBand(filter) ? slider("band", readBand(filter), "Edge of the near misses") : "") + slider("limit", readLimit(filter), "Limit"));
 }
@@ -201,7 +204,8 @@ function computeTrackStyle(filter, [low, high]) {
 
 function renderFilterOptions(filter, index) {
   const fields = MEASURES[filter.measure].options.map((option) => {
-    const { field, label, choices } = option;
+    const { field, label, choices, searched } = option;
+    if (searched) return renderButton("open-items", `<span>${escapeHtml(nameFilter(filter))}</span>${drawSymbol("search")}`, { value: index, style: "wide picker", attributes: `aria-label="Item: ${escapeHtml(nameFilter(filter))}" title="Search the items"` });
     if (!choices) return `<label class="check"><input type="checkbox" data-flag="${field}" data-index="${index}" id="${field}-${index}" ${filter[field] ? "checked" : ""}> ${label}</label>`;
     const chosen = findChoice(filter, option);
     // a condition from a file can have a value that isn't a choice of the page
@@ -209,7 +213,8 @@ function renderFilterOptions(filter, index) {
     return `<select data-choice="${field}" data-index="${index}" id="${field}-${index}" aria-label="${label}">${other}${choices.map(({ title }, position) => `<option value="${position}" ${position === chosen ? "selected" : ""}>${escapeHtml(title)}</option>`).join("")}</select>`;
   }).join("");
   const edge = hasBand(filter) ? renderLimitInput(filter, index, "band", readBand(filter), "Edge of the near misses") : "";
-  return `<div class="filter-options">${fields}<div class="band-row"><label class="check"><input type="checkbox" class="near" data-band-toggle="${index}" id="band-toggle-${index}" ${hasBand(filter) ? "checked" : ""}> Near misses</label>${edge}</div>
+  const list = filter.wanted_items ? renderButton("open-item-list", "Edit list", { value: index, style: "wide", attributes: `title="${escapeHtml(filter.wanted_items.map(({ name, minimum }) => `${minimum} ${name}`).join("\n"))}"` }) : "";
+  return `<div class="filter-options">${list}${fields}<div class="band-row"><label class="check"><input type="checkbox" class="near" data-band-toggle="${index}" id="band-toggle-${index}" ${hasBand(filter) ? "checked" : ""}> Near misses</label>${edge}</div>
     ${renderButton("remove-filter", "Remove", { value: index, style: "link remove" })}</div>`;
 }
 
@@ -223,22 +228,20 @@ function renderSetup(ui) {
   return `<div class="setup"><div class="stack"><div>${renderOdds(estimate, condition, ui)}</div>${renderStartPanel(estimate, ui)}</div><div class="stack">${map}</div></div>`;
 }
 
-function formatOdds(rate) {
-  return formatOneIn(rate.passes ? rate.passes / rate.seeds : rate.high);
-}
-
 function describeOdds(estimate) {
-  if (!estimate || estimate.kind === "no_corpus" || estimate.kind === "none") return "Odds unknown";
-  return `${estimate.kind === "partial" || !estimate.rate.passes ? "Rarer than" : "About"} ${formatOdds(estimate.rate)}`;
+  if (estimate?.kind !== "full") return "Odds unknown";
+  return estimate.rate.share ? `About ${formatOneIn(estimate.rate.share)}` : "No match in the samples";
 }
 
 function renderOdds(estimate, condition, ui) {
   if (!estimate || estimate.kind === "no_corpus" || estimate.kind === "none") return `<h1>${describeOdds(estimate)}</h1>`;
   const { rate } = estimate;
-  const sample = `${rate.passes} of ${formatCount(rate.seeds)} sample seeds match, so the real odds are likely between ${formatOneIn(rate.high)} and ${rate.low ? formatOneIn(rate.low) : "never"}`;
-  const unknown = estimate.kind === "partial" ? condition.filters.filter((filter) => findEstimate(ui, { filters: [filter] })?.kind !== "full") : [];
-  const uncounted = unknown.length ? `<p class="lead unknown">${unknown.map((filter) => `<span title="${escapeHtml(nameFilter(filter))}: ${explainMissingOdds(filter)}">${drawFilterIcon(filter, 24)}</span>`).join("")} not counted</p>` : "";
-  return `<h1 title="${sample}">${describeOdds(estimate)} seeds</h1>${uncounted}`;
+  const range = rate.share ? `The real odds are likely between ${formatOneIn(rate.high)} and ${formatOneIn(rate.low)}` : `Likely rarer than ${formatOneIn(rate.high)}`;
+  if (estimate.kind === "full") return `<h1 title="${range}">${describeOdds(estimate)}${rate.share ? " seeds" : ""}</h1>`;
+  const unknown = condition.filters.filter((filter) => findEstimate(ui, { filters: [filter] })?.kind !== "full");
+  const icons = unknown.map((filter) => `<span title="${escapeHtml(nameFilter(filter))}">${drawFilterIcon(filter, 24)}</span>`).join("");
+  const others = rate.share ? `about ${formatOneIn(rate.share)} seeds without` : "no match in the samples without";
+  return `<h1>${describeOdds(estimate)}</h1><p class="lead unknown" title="${range}">${others} ${icons}</p>`;
 }
 
 function countServers({ settings, freeRamGb, setup }) {
@@ -266,11 +269,22 @@ function renderForecast(estimate, ui) {
   if (secondsPerSeed) facts.push(["Time", describeSearchTime(estimate, secondsPerSeed, settings.seeds)]);
   if (estimate?.kind === "full") {
     const { rate } = estimate;
-    const [low, high] = [rate.low, rate.high].map((share) => Math.round(Number((share * settings.seeds).toPrecision(2))));
-    facts.push(["Estimated matches", low === high ? formatCount(low) : `${formatCount(low)} to ${formatCount(high)}`]);
+    const matches = [rate.low, rate.high].map((share) => share * settings.seeds);
+    facts.push(rate.share * settings.seeds < 1 ? ["Chance of a match", formatChance(matches)] : ["Estimated matches", formatMatches(matches)]);
     if (secondsPerSeed) facts.push(["Time per match", formatRange(secondsPerSeed / rate.high, rate.low ? secondsPerSeed / rate.low : Infinity)]);
   }
   return facts.length ? renderFacts(facts) : "";
+}
+
+function formatMatches(matches) {
+  const [low, high] = matches.map((count) => Math.round(Number(count.toPrecision(2))));
+  return low === high ? formatCount(low) : `${formatCount(low)} to ${formatCount(high)}`;
+}
+
+/** Return the chance of one or more matches. */
+function formatChance(matches) {
+  const [low, high] = matches.map((count) => Math.round((1 - Math.exp(-count)) * 100));
+  return high < 1 ? "Under 1%" : low === high ? `${high}%` : `${low}% to ${high}%`;
 }
 
 function renderFacts(facts) {
@@ -411,7 +425,8 @@ function isTightened(ui) {
 
 function renderTightenRow(filter, searched, index, canTighten, rejected) {
   const [limit, edge] = [readLimit(searched), readBand(searched)];
-  const range = isDistance(filter) ? [Math.round(limit * 0.25), edge] : [edge, limit * 2];
+  const highest = filter.wanted_items?.length ?? limit * 2;
+  const range = isDistance(filter) ? [Math.round(limit * 0.25), edge] : [Math.min(edge, highest - 1), highest];
   const slider = renderTrack(filter, range, `<input type="range" class="limit" min="${range[0]}" max="${range[1]}" step="1" value="${readLimit(filter)}" data-narrow="${index}" id="narrow-${index}" aria-label="Limit of ${escapeHtml(nameFilter(filter))}">`);
   return `<li data-filter="${index}"><p>${drawFilterIcon(filter, 24)}<span>${escapeHtml(nameFilter(filter))}</span><b>${describeLimit(filter)}</b></p>${describeMeasured(filter, rejected)}${canTighten ? slider : ""}</li>`;
 }
@@ -443,18 +458,26 @@ function listShownResults(ui) {
   return ranked.sort((a, b) => Math.sign(a.missedLimits) - Math.sign(b.missedLimits) || (read(a) - read(b)) * (descending ? -1 : 1));
 }
 
+const BOOTING_SERVERS = { booting_checks: "Check server", booting_worlds: "World server" };
+
+function describeBoot(servers) {
+  const kinds = [...new Set(servers.map(({ activity }) => BOOTING_SERVERS[activity].toLowerCase()))];
+  return `Starting ${kinds.length ? kinds.map((kind) => `${kind}s`).join(" and ") : "servers"}`;
+}
+
 function renderSearchHead(ui, results) {
   const { viewed, disconnected } = ui;
   const { status, checked, seeds, servers, elapsedSeconds, secondsLeft, matchCount, phase, copiedShare } = viewed;
   const isCopying = phase === "preparing";
-  const isStarting = status === "running" && !isCopying && servers.every(({ activity }) => activity === "booting");
+  const isStarting = status === "running" && !isCopying && servers.every(({ activity }) => activity in BOOTING_SERVERS);
   const bootShare = Math.max(0, ...servers.map(({ done, total }) => done / total));
   const shareDone = isCopying ? copiedShare : isStarting && secondsLeft === null ? bootShare : estimateShareDone(viewed);
+  const hasTotal = !isCopying && secondsLeft !== null;
   const matches = results.filter((match) => match.missedLimits === 0).length;
   const noMatch = status === "finished" ? `No match in ${pluralize(seeds, "seed")}` : "No match yet";
   const title = matchCount === 0 ? noMatch : isTightened(ui) ? `${matches} of ${pluralize(matchCount, "match")}` : pluralize(matchCount, "match");
-  const heading = isCopying ? "Preparing" : isStarting ? "Starting servers" : title;
-  const states = { running: isCopying || secondsLeft === null ? "" : `${formatDuration(secondsLeft)} left`, stopped: "Stopped", crashed: "Stopped", failed: "Stopped", finished: formatDuration(elapsedSeconds) };
+  const heading = isCopying ? "Preparing" : isStarting ? describeBoot(servers) : title;
+  const states = { running: !hasTotal ? "" : `${formatDuration(secondsLeft)} left`, stopped: "Stopped", crashed: "Stopped", failed: "Stopped", finished: formatDuration(elapsedSeconds) };
   const active = findActive(ui);
   const blocked = viewed.blockedReason || disconnected || active ? "disabled" : "";
   const waiting = active && active.id !== viewed.id ? `title="Stop ${escapeHtml(nameRun(active, ui))} first"` : "";
@@ -463,13 +486,13 @@ function renderSearchHead(ui, results) {
       : renderButton("resume", "Resume", { value: viewed.id, style: "primary", attributes: `${blocked} ${waiting}` });
   const open = ui.openPanels.has("machinery") || (status === "running" && checked === 0 && servers.length > 0);
   const bootLeft = Math.max(0, ...servers.map(({ done, total }) => total - done));
-  const nextStep = secondsLeft === null ? "" : `, then ${checked < seeds ? "checking, " : ""}about ${formatDuration(secondsLeft - bootLeft)}`;
-  const bootText = isStarting && servers.length ? ` · ${formatDuration(bootLeft)} to start${nextStep}` : "";
-  const count = status === "finished" ? `All ${pluralize(checked, "seed")} checked` : `${formatCount(checked)} / ${formatCount(seeds)} seeds${bootText}`;
+  const bootText = isStarting && servers.length ? ` · ${formatDuration(bootLeft)} to start` : "";
+  const totalText = hasTotal && status !== "finished" ? `<b>Total progress ${computePercent(viewed)}%</b> · ` : "";
+  const count = status === "finished" ? `All ${pluralize(checked, "seed")} checked` : `${formatCount(checked)} / ${formatCount(seeds)} seeds checked${bootText}`;
   const percent = shareDone * 100;
   return `<header class="search-head"><div class="headline"><h1>${heading}</h1><div class="buttons"><span>${states[status]}</span>${button}</div></div>
-    ${status === "finished" ? "" : `<div class="bar" role="progressbar" aria-label="Progress" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div>`}
-    <div class="progress-line"><span class="soft">${isCopying ? `Copying the pack into a search server, ${Math.round(percent)}%` : count}</span>${servers.length ? renderDisclosure("machinery", pluralize(servers.length, "server"), open) : ""}</div>${open && servers.length ? renderMachinery(ui) : ""}</header>`;
+    ${status === "finished" ? "" : `<div class="bar" role="progressbar" aria-label="Progress" title="${hasTotal ? "Time of the whole search: server starts, fast checks, and world generation" : ""}" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div>`}
+    <div class="progress-line"><span class="soft">${isCopying ? `Copying the pack into a search server, ${Math.round(percent)}%` : totalText + count}</span>${servers.length ? renderDisclosure("machinery", pluralize(servers.length, "server"), open) : ""}</div>${open && servers.length ? renderMachinery(ui) : ""}</header>`;
 }
 
 function renderMachinery({ viewed }) {
@@ -479,10 +502,10 @@ function renderMachinery({ viewed }) {
 }
 
 function describeServer({ number, activity, done, total, seed, ramGb }) {
-  const [title, detail] = {
-    booting: [total - done > 1 ? `Starting, ${formatDuration(total - done)}` : "Starting", "Minecraft loads the mods"],
-    prefilter: ["Checking", `${formatCount(done)} of ${formatCount(total)} seeds in this batch`],
-    generating: ["Generating", `Seed ${seed}`], idle: ["Idle", "Waits for a seed"],
+  const bootingServer = BOOTING_SERVERS[activity];
+  const [title, detail] = bootingServer ? [`${bootingServer} ${total - done > 1 ? `starts in ${formatDuration(total - done)}` : "starting"}`, "Minecraft loads the mods"] : {
+    prefilter: ["Checking seeds", `${formatCount(done)} of ${formatCount(total)} seeds in this batch`],
+    starting_world: ["Starting world", `Seed ${seed}`], generating: ["Generating world", `Seed ${seed}`], idle: ["Idle", "Waits for a seed"],
   }[activity];
   return `<li title="${detail}, ${ramGb.toFixed(1)} GB of RAM"><p><b>${number}</b> ${title}</p><div class="bar thin"><i style="width:${(done / total) * 100}%"></i></div></li>`;
 }
@@ -569,7 +592,7 @@ function renderFindCell(filter, finding) {
     return `<span class="cell-icon">${drawFilterIcon(filter, 20)}</span><span class="${style}" title="${long}">${short}</span>`;
   }
   const isInside = computeRatio(filter, finding.value) <= 1;
-  const full = isDistance(filter) ? Math.max(readBand(filter), readLimit(filter) * 1.25) : readLimit(filter) * 2;
+  const full = isDistance(filter) ? Math.max(readBand(filter), readLimit(filter) * 1.25) : (filter.wanted_items?.length ?? readLimit(filter) * 2);
   const percent = (value) => `${Math.min(100, (value / full) * 100).toFixed(1)}%`;
   return `<span class="cell-icon">${drawFilterIcon(filter, 20)}</span><span class="${isInside ? "" : "missed"}">${formatFound(filter, finding)}</span><i class="meter ${readScale(filter)} ${isInside ? "" : "missed"}" style="--value:${percent(finding.value)};--limit:${percent(readLimit(filter))}"></i>`;
 }
@@ -586,7 +609,7 @@ function renderDetail(match, ui) {
     if (finding.position) return "";
     if (finding.value === null) return `<li title="${escapeHtml(explainLimit(filter))}">${drawFilterIcon(filter, 32)}<p class="${OUTCOMES[finding.outcome].style}"><b>${escapeHtml(nameFilter(filter))}</b><small>${OUTCOMES[finding.outcome].long}</small></p></li>`;
     const isInside = computeRatio(filter, finding.value) <= 1;
-    return `<li data-filter="${index}" title="${escapeHtml(explainLimit(filter))}">${drawFilterIcon(filter, 32)}<p class="${isInside ? "" : "missed"}"><b>${formatFound(filter, finding)}</b> ${MEASURES[filter.measure].found}${isInside ? "" : `<small>limit ${formatCount(readLimit(filter))}</small>`}</p></li>`;
+    return `<li data-filter="${index}" title="${escapeHtml(explainLimit(filter))}">${drawFilterIcon(filter, 32)}<p class="${isInside ? "" : "missed"}"><b>${formatFound(filter, finding)}</b> ${filter.wanted_items ? `of ${filter.wanted_items.length} ` : ""}${MEASURES[filter.measure].found}${finding.missingItems?.length ? `<small>Without ${escapeHtml(finding.missingItems.join(", "))}</small>` : ""}${isInside ? "" : `<small>limit ${formatCount(readLimit(filter))}</small>`}</p></li>`;
   }).join("");
   const loot = match.loot !== undefined && limits.rankByLoot ? `<li title="Value of the village and dungeon chests">${drawIcon("loot_value", undefined, 32)}<p><b>${formatCount(match.loot)}</b> points of loot</p></li>` : "";
   return `<div class="detail-body">${match.spawn && limits.filters.some(isDistance) ? `<figure>${drawSeedMap(limits, match)}</figure>` : ""}
@@ -679,6 +702,7 @@ function listSites(match, { filters }) {
   const sites = filters.flatMap((filter, index) => {
     const { value, position, places = [] } = match.findings[index];
     if (filter.measure === "biome_pair") return places.map((place, order) => createSite(index, ["Dry biome", "Humid biome"][order], place.position, place.value));
+    if (filter.wanted_items) return places.map((place) => createSite(index, place.contents.map(({ name, count }) => `${count} ${name}`).join(", "), place.position));
     if (places.length) return places.map((place) => createSite(index, `Chest with ${formatCount(place.value)} ${filter.measure === "loot_value" ? "points" : nameFilter(filter)}`, place.position));
     if (!position) return [];
     return [isDistance(filter) ? createSite(index, nameFilter(filter), position, value) : createSite(index, `Chest with ${formatCount(value)} ${nameFilter(filter)}`, position)];
@@ -758,28 +782,46 @@ function renderPresetList(ui) {
 
 /** List the filters whose name has the typed text. The buildings, ores, and items are in the list after the player types. */
 function listCatalogue(query) {
-  const MAX_ENTRIES = 40;
   const measures = Object.entries(MEASURES);
-  const base = measures.map(([measure, { title, start }]) => ({ title, filter: { measure, ...start } }));
-  const word = query.trim().toLowerCase();
-  if (!word) return base;
+  const base = measures.map(([measure, { title, start }]) => ({ title: describeVariant(measure, title), filter: { measure, ...start } }));
+  if (!query.trim()) return base;
   const variants = measures.flatMap(([measure, { start, options }]) => options.filter(({ names }) => names).flatMap(({ field, choices }) =>
     choices.map(({ title, value }) => ({ title: describeVariant(measure, title), filter: { measure, ...start, [field]: value } }))));
-  return [...base, ...variants].filter(({ title }) => title.toLowerCase().includes(word)).slice(0, MAX_ENTRIES);
+  return [...base, ...variants].filter(({ title }) => matchesQuery(title, query));
 }
 
 function describeVariant(measure, title) {
+  if (title === MEASURES[measure].title) return measure === "structure_chest_list" ? "Item list from text or CSV" : title;
   return { structure_chest_item: `${title} in village or dungeon chests`, chest_item: `${title} in any chest near spawn` }[measure] ?? title;
+}
+
+function listItems(query) {
+  return ITEM_CHOICES.filter(({ title }) => matchesQuery(title, query));
+}
+
+function renderFilterTile({ title, filter }, index) {
+  const { stage, hint } = MEASURES[filter.measure];
+  const clock = stage === "generation" ? `<span class="slow" title="Needs a generated world, about 8 s per seed">${drawSymbol("clock")}</span>` : "";
+  return renderButton("add-filter", `${drawFilterIcon(filter, 40)}<b>${escapeHtml(title)}</b>${clock}`, { value: index, attributes: `title="${escapeHtml(hint)}"` });
+}
+
+/** Show the first tiles. A player finds the other tiles with a longer text. */
+function renderSearchDialog(placeholder, entries, renderTile) {
+  const MAX_TILES = 40;
+  const hidden = entries.length - MAX_TILES;
+  return `<div class="dialog-head"><input id="query" placeholder="${placeholder}" aria-label="${placeholder}" autocomplete="off" spellcheck="false">${renderButton("close-dialog", drawSymbol("close"), { style: "icon-button", attributes: 'aria-label="Close"' })}</div>
+    ${entries.length ? `<ul class="choices">${entries.slice(0, MAX_TILES).map((entry, index) => `<li>${renderTile(entry, index)}</li>`).join("")}</ul>` : '<p class="soft">Nothing found</p>'}${hidden > 0 ? `<p class="soft">${formatCount(hidden)} more. Type more of the name</p>` : ""}`;
 }
 
 const DIALOGS = {
   routemap: (ui) => `${renderDialogHead("Make routemap")}${renderRoutemapNeeds(ui)}
     <div class="buttons">${renderButton("make-routemap", "Make", { value: ui.routemapSeed, style: "primary" })}</div>`,
   presets: (ui) => `${renderDialogHead("Presets")}${renderPresetList(ui)}`,
-  filters: ({ query }) => {
-    const entries = listCatalogue(query);
-    const tiles = entries.map(({ title, filter }, index) => `<li>${renderButton("add-filter", `${drawFilterIcon(filter, 40)}<b>${escapeHtml(title)}</b>${MEASURES[filter.measure].stage === "generation" ? `<span class="slow" title="Needs a generated world, about 8 s per seed">${drawSymbol("clock")}</span>` : ""}`, { value: index, attributes: `title="${escapeHtml(MEASURES[filter.measure].hint)}"` })}</li>`);
-    return `<div class="dialog-head"><input id="query" placeholder="Search buildings, ores, and items" aria-label="Search the filters">${renderButton("close-dialog", drawSymbol("close"), { style: "icon-button", attributes: 'aria-label="Close"' })}</div>
-      ${entries.length ? `<ul class="choices">${tiles.join("")}</ul>` : '<p class="soft">Nothing found</p>'}`;
-  },
+  items: ({ query }) => renderSearchDialog("Search items", listItems(query), ({ title }, index) => renderButton("pick-item", `<b>${escapeHtml(title)}</b>`, { value: index })),
+  "item-list": ({ listErrors }) => `${renderDialogHead("Item list")}
+    <textarea id="item-list" rows="10" spellcheck="false" aria-label="Items and amounts" placeholder="Obzinite Large Plate, 2&#10;Diamond, 5"></textarea>
+    ${listErrors.length ? `<ul class="list-errors" role="alert">${listErrors.map((error) => `<li class="warning">${drawSymbol("warning")} ${escapeHtml(error)}</li>`).join("")}</ul>` : ""}
+    <div class="buttons">${renderButton("use-item-list", "Use list", { style: "primary" })}${renderButton("open-list-file", "Open file")}${renderButton("copy-list-prompt", `${drawSymbol("copy")} Prompt for an AI`, { attributes: 'title="Copy the format and the names of all items for a chat assistant"' })}</div>
+    <input type="file" id="list-file" accept=".csv,.tsv,.txt,text/plain,text/csv" hidden>`,
+  filters: ({ query }) => renderSearchDialog("Search buildings, ores, and items", listCatalogue(query), renderFilterTile),
 };

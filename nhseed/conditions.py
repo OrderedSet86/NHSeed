@@ -22,6 +22,16 @@
           "radius_chunks": 60,
           "minimum": 2
         },
+        {
+          "measure": "structure_chest_list",
+          "label": "1 of 2 items",
+          "wanted_items": [
+            {"name": "Diamond", "items": ["minecraft:diamond:0"], "minimum": 5},
+            {"name": "Obzinite Large Plate", "items": ["TConstruct:heavyPlate:15"], "minimum": 2}
+          ],
+          "radius_chunks": 60,
+          "minimum": 1
+        },
         {"measure": "clay_blocks", "label": "clay", "radius_chunks": 8, "minimum": 2000, "near_miss_minimum": 1500},
         {"measure": "ore_vein", "label": "redstone vein", "mixes": ["ore.mix.redstone"], "limit_blocks": 100},
         {
@@ -55,13 +65,15 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import TypeVar
 
 from nhseed.vocabulary import (
     BiomePairFilter,
     ChestItemFilter,
+    ChestStageFilter,
     ClayFilter,
     Condition,
     ConditionError,
@@ -77,7 +89,9 @@ from nhseed.vocabulary import (
     PrefilterFilter,
     ReportFilter,
     StructureChestFilter,
+    StructureListFilter,
     VillagePieceFilter,
+    WantedItem,
     WaterFilter,
 )
 
@@ -89,7 +103,8 @@ _VALUE_TABLES_DIR = Path(__file__).with_name('value_tables')
 _MAX_STRUCTURE_CHUNKS = 60
 
 _T = TypeVar('_T')
-_Filter = PrefilterFilter | StructureChestFilter | ReportFilter
+_Filter = PrefilterFilter | ChestStageFilter | ReportFilter
+_FilterT = TypeVar('_FilterT', bound=_Filter)
 
 
 def readCondition(preset_or_path: str) -> Condition:
@@ -130,7 +145,7 @@ def parseCondition(condition_text: str) -> Condition:
         name=name,
         prefilter_filters=tuple(entry for entry in filters if isinstance(entry, PrefilterFilter)),
         report_filters=tuple(entry for entry in filters if isinstance(entry, ReportFilter)),
-        chest_filters=tuple(entry for entry in filters if isinstance(entry, StructureChestFilter)),
+        chest_filters=tuple(entry for entry in filters if isinstance(entry, ChestStageFilter)),
         loot_ranking=_parseLootRanking(raw_condition['rank_by_loot']) if 'rank_by_loot' in raw_condition else None,
     )
 
@@ -148,6 +163,10 @@ def formatCondition(condition: Condition) -> str:
 
 def listFilters(condition: Condition) -> tuple[_Filter, ...]:
     return condition.prefilter_filters + condition.chest_filters + condition.report_filters
+
+
+def widenLimits(filters: Iterable[_FilterT]) -> list[_FilterT]:
+    return [replace(entry, limit=replace(entry.limit, value=entry.limit.near_miss_value)) for entry in filters]
 
 
 def listSiteMeasures(condition: Condition) -> frozenset[object]:
@@ -173,6 +192,16 @@ def _formatFilter(entry: _Filter) -> dict[str, object]:
                 **common,
                 'items': entry.items,
                 'one_chest': entry.one_chest,
+                'radius_chunks': entry.radius_chunks,
+            }
+        case StructureListFilter():
+            return {
+                'measure': 'structure_chest_list',
+                **common,
+                'wanted_items': [
+                    {'name': wanted.name, 'items': wanted.items, 'minimum': wanted.minimum}
+                    for wanted in entry.wanted_items
+                ],
                 'radius_chunks': entry.radius_chunks,
             }
         case ClayFilter():
@@ -231,6 +260,9 @@ def _parseFilter(raw_filter: object) -> _Filter:
                 _parseRadius(raw_filter, _MAX_STRUCTURE_CHUNKS),
                 one_chest=_readField(raw_filter, 'one_chest', bool, default=False),
             )
+        case 'structure_chest_list':
+            radius_chunks = _parseRadius(raw_filter, _MAX_STRUCTURE_CHUNKS)
+            return _parseItemList(label, raw_filter, radius_chunks)
         case 'clay_blocks':
             return ClayFilter(label, _parseMinimum(raw_filter), _parseRadius(raw_filter, MAX_REPORT_CHUNKS))
         case 'ore_vein':
@@ -246,8 +278,25 @@ def _parseFilter(raw_filter: object) -> _Filter:
             raise ConditionError(f'unknown measure {measure!r} (expected a measure such as "village_piece")')
 
 
+def _parseItemList(label: str, raw_filter: object, radius_chunks: int) -> StructureListFilter:
+    wanted_items = tuple(
+        WantedItem(_readField(raw_item, 'name', str), _parseItems(raw_item), _parseMinimum(raw_item).value)
+        for raw_item in _readField(raw_filter, 'wanted_items', list)
+    )
+    limit = _parseMinimum(raw_filter)
+    if limit.value > len(wanted_items):
+        raise ConditionError(
+            f'bad minimum {limit.value} for {len(wanted_items)} wanted items (expected at most the count of the items)',
+        )
+    return StructureListFilter(label, limit, wanted_items, radius_chunks)
+
+
 def _parseLootRanking(raw_ranking: object) -> LootRanking:
     return LootRanking(_parseLootTable(raw_ranking), _parseRadius(raw_ranking, _MAX_STRUCTURE_CHUNKS))
+
+
+def readLootTable(table_name: str) -> LootTable:
+    return _parseLootTable({'item_values': table_name})
 
 
 def _parseLootTable(raw_record: object) -> LootTable:
