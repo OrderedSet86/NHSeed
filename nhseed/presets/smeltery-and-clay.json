@@ -1,0 +1,21 @@
+{
+  "name": "smeltery-and-clay",
+  "filters": [
+    {
+      "measure": "village_piece",
+      "label": "smeltery",
+      "pieces": [
+        "ComponentSmeltery"
+      ],
+      "limit_blocks": 300,
+      "near_miss_blocks": 350
+    },
+    {
+      "measure": "clay_blocks",
+      "label": "clay blocks",
+      "radius_chunks": 8,
+      "minimum": 2000,
+      "near_miss_minimum": 1500
+    }
+  ]
+}

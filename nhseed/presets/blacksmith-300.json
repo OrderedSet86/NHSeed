@@ -1,0 +1,21 @@
+{
+  "name": "blacksmith-300",
+  "filters": [
+    {
+      "measure": "village_piece",
+      "label": "blacksmith",
+      "pieces": [
+        "DesertWeaponsmith1",
+        "JungleWeaponSmithy",
+        "PlainsWeaponsmith1",
+        "SavannaWeaponsmith1",
+        "SavannaWeaponsmith2",
+        "SnowyWeaponSmith1",
+        "SwampWeaponSmithy",
+        "TaigaWeaponsmith1",
+        "TaigaWeaponsmith2"
+      ],
+      "limit_blocks": 300
+    }
+  ]
+}

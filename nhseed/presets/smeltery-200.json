@@ -1,0 +1,14 @@
+{
+  "name": "smeltery-200",
+  "filters": [
+    {
+      "measure": "village_piece",
+      "label": "smeltery",
+      "pieces": [
+        "ComponentSmeltery"
+      ],
+      "limit_blocks": 200,
+      "near_miss_blocks": 250
+    }
+  ]
+}

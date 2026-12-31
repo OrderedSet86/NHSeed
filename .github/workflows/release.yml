@@ -1,0 +1,88 @@
+name: Release
+
+# Start by hand: Actions tab -> "Release" -> Run workflow. The version of the release comes from `pyproject.toml`, and
+# the jars come from the gtnh-determinism release of the submodule.
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Mark as pre-release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: "3.12"
+
+      - name: Choose the versions
+        run: |
+          version=$(uv version --short)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::release v$version exists. Change the version in pyproject.toml"
+            exit 1
+          fi
+          # a submodule checkout doesn't have tags
+          git -C vendor/gtnh-determinism fetch --quiet --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+          determinism_tag=$(git -C vendor/gtnh-determinism tag --points-at HEAD 'v*')
+          if [ -z "$determinism_tag" ]; then
+            echo "::error::vendor/gtnh-determinism isn't at a release. Move the submodule to the tag of a release"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "DETERMINISM_TAG=$determinism_tag" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: uv run pytest
+
+      - name: Build the zips
+        run: |
+          gh release download "$DETERMINISM_TAG" --repo OrderedSet86/gtnh-determinism --dir jars \
+            --pattern 'worldgenprobe-*.jar' --pattern 'gtnhdeterminism-*.jar'
+          uv python install --managed-python 3.12
+          uv run python tools/build_release.py --out dist \
+            --probe-jar jars/worldgenprobe-*.jar --fix-jar jars/gtnhdeterminism-*.jar
+
+      - name: Start the app from the Linux zip
+        run: |
+          unzip -q "dist/GTNH-Seed-Search-$VERSION-linux.zip" -d extracted
+          cd extracted/GTNH-Seed-Search
+          chmod +x python/bin/python3
+          python/bin/python3 app/start.py page --help
+
+      - name: Create the release
+        env:
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          cat > notes.md <<NOTES
+          Seed search and routemaps for GT New Horizons, as an instance for Prism Launcher.
+
+          1. Download the zip for Windows or Linux.
+          2. In Prism, click **Add Instance**, then **Import**, and choose the zip.
+          3. Start the instance with the magnifying glass icon.
+
+          To update, import the new zip and delete the old instance. Your searches and routemaps stay on the computer.
+
+          The [README](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md) has the requirements. The zips have the mods of gtnh-determinism $DETERMINISM_TAG.
+          NOTES
+          gh release create "v$VERSION" dist/*.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "GTNH Seed Search $VERSION" --notes-file notes.md --prerelease="$PRERELEASE"

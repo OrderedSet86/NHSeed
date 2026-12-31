@@ -6,8 +6,8 @@
 seed search app that GTNH speedrunners import into Prism Launcher. A player builds a seed condition on a page in the
 browser, and the app runs the search on the player's computer with headless GTNH servers. The player then picks seeds
 from a ranked table and makes a routemap. The searches run from Linux shell scripts in gtnh-determinism, so only the
-author can run them. This plan builds the app in a new repository in NHseed, and makes the probe changes of the design in
-gtnh-determinism.
+author can run them. This plan builds the app in a new repository in NHseed, and makes the probe changes of the design
+in gtnh-determinism.
 
 ## Summary
 
@@ -48,8 +48,8 @@ the helper imports that code directly, and `nhseed/determinism.py` and the submo
 | 1. Probe changes | Probe release with stdin exit, gate values, progress files | Phase 0 |
 | 2. Helper core | `nhseed` command that runs a prefilter and warm search from a condition file on Linux and Windows | Phase 1 |
 | 3. Conditions and estimates | Condition model, presets, ranking with near misses, corpus estimates | Phase 2 |
-| 4. Search page | SolidJS page over the helper's HTTP API | Phase 3 |
-| 5. Launcher and instance zip | `GTNH-Seed-Search.zip` that Prism imports, built by CI | Phases 0 and 4 |
+| 4. Search page | Page over the helper's HTTP API | Phase 3 |
+| 5. Launcher and instance zip | One zip for Windows and one for Linux that Prism imports | Phases 0 and 4 |
 | 6. Routemaps | **Make routemap** button on a result row | Phase 4 |
 
 These parts of the design stay out of the seven phases: CRIU restores on Linux, tests on macOS, the meteor screen,
@@ -115,11 +115,11 @@ instance), the default search backend on Windows, and the result of the SmartScr
 | Measure mode | `Prefilter.evaluate()` | `-Dprobe.prefilter.measure=true` runs each gate of the run, writes the value of each gate on the row, and doesn't kill a seed. Phase 3 builds the corpus from measure-mode sweeps |
 | Prefilter progress and flush | `Prefilter.run()` | Flush the JSONL writer every 500 seeds, so the rows of finished seeds stay on disk after a crash. Write the count of checked seeds to `-Dprobe.progress=<file>` about once per second |
 | Warm chunk progress | Chunk walk in `WorldgenProbe` | A timer thread writes the count of generated chunks to the progress file about once per second. The daemon takes a `progress` job key |
-| Save folder on Windows | `teardownAllWorlds()` | Step 0.4 failed: AE2 and ServerUtilities keep files of `World/` open, so Windows can't delete the folder. Use a new save folder for each seed and delete earlier folders after the batch, or close those files before the delete. Then run step 0.4 again |
+| Save folder on Windows | `teardownAllWorlds()` | AE2 maps the compass file of `World/`, so Windows can't delete the folder. When a delete fails, set a new save folder on the server, and delete the undeleted folder at a later seed. Then run step 0.4 again |
 
-`prefilter-sweep.sh` doesn't forward the `TOWER`, `DUNGEON_FILL`, `WATER`, and `BIOMEREGION` gates. Fix the
-forwarding in the same branch. The uncommitted changes in `Prefilter.java` and `prefilter.sh` (the tower gate and
-`dungeon.fill`) are the user's work in progress, so phase 1 starts from a commit of those changes by the user.
+`prefilter-sweep.sh` stays unchanged. Each shard is a child process, so an exported `PREFILTER_GATE_*` variable reaches
+the shard without an explicit line. Phase 1 starts from a
+copy of the user's uncommitted changes (the tower gate and `dungeon.fill`) in a separate worktree.
 
 ### Phase 2: helper core
 
@@ -131,7 +131,8 @@ uv run nhseed search --instance "GT_New_Horizons_2.9.2_Java_17-26" --condition c
 ```
 
 - **Server assembly:** the helper calls `routemap-bootstrap.assemble()` and `find_jre()` through
-  `nhseed/determinism.py`. The helper copies the probe jar and fix jar into the assembled server with `make-routemap.deploy_jars()`.
+  `nhseed/determinism.py`. The helper copies the probe jar and fix jar into the assembled server with
+  `make-routemap.deploy_jars()`.
 - **Workers:** a prefilter worker starts one server for each batch of seeds (`-Dprobe.prefilter=@batch.txt`). A warm
   worker starts one server in daemon mode (`-Dprobe.daemon=<control folder>`), and the helper writes jobs to
   `queue/` and reads `done/` and `failed/`, as `probe-queue.sh` does. Each server starts with stdin from a pipe and
@@ -140,9 +141,9 @@ uv run nhseed search --instance "GT_New_Horizons_2.9.2_Java_17-26" --condition c
   reserve plus the server's measured RSS) and the CPU-core limit. The scheduler reads RAM and CPU with `psutil` on
   all three OSes. Servers run at low priority. Sleep is
   blocked with `SetThreadExecutionState`, `caffeinate`, or `systemd-inhibit`.
-- **Job folder and resume:** each search has a job folder under the instance folder. The job folder has the
-  condition, the seed list, the prefilter JSONL of each batch, and the warm report of each seed. A restart reads the folder and continues
-  with the seeds that don't have a result.
+- **Job folder and resume:** each search has a job folder under the data folder of the app. The job folder has the
+  condition, the seed list, the prefilter JSONL of each batch, and the warm report of each seed. A restart reads the
+  folder and continues with the seeds that don't have a result.
 
 ### Phase 3: conditions, results, and estimates
 
@@ -154,15 +155,19 @@ The model goes in `nhseed/conditions.py`, and calls the parsing code of the scri
   a measure (such as the distance from spawn to the nearest village with a blacksmith), a limit, and a mode (hard, or
   soft with a band). A condition is saved as JSON in the job folder, and a preset is a condition file in
   `nhseed/presets/`.
-- **Prefilter filters:** each maps to a `-Dprobe.prefilter.gate.*` property. For a soft limit, the helper sets the gate at
-  the outer edge of the band, so near misses survive the prefilter. The helper measures the value of a surviving row from the
-  row's fields with `findNearestBuiltPiece()` and `listBuiltCovenCells()` of `seedsearch/prefilter_sites.py`, and
-  reads the value of a killed row from the phase 1 `value` field.
-- **Full-generation filters:** each is a predicate over the warm report. The helper reads the report with
-  `searchlib.SeedReport` (`chest_items`, `vein_materials`, `clay`, `water`, `biome_regions`). Loot value uses `score_seed()` of `loot-score.py`.
-- **Ranking:** by the count of filters inside the limit, then by the sum of overshoots, then by score, as
-  `stargate_rank.py` ranks by `(-met, distanceSum, seed)`. Each near miss has its overshoot, such as "237 blocks
-  (limit 200)".
+- **Prefilter filters:** each maps to a `-Dprobe.prefilter.gate.*` property. For a soft limit, the helper sets the gate
+  at the outer edge of the band, so near misses survive the prefilter. The helper measures the value of a surviving row
+  from the row's fields with `findNearestBuiltPiece()` and `listBuiltCovenCells()` of `seedsearch/prefilter_sites.py`,
+  and reads the value of a killed row from the phase 1 `value` field.
+- **Chest filters:** a second prefilter run with `-Dprobe.prefilter.chests=true` predicts the chests of villages and
+  Roguelike dungeons up to 60 chunks from the spawn chunk. The run is about 10 times slower per seed than the first run,
+  so only seeds that pass the first run get a second run.
+- **Full-generation filters:** each is a predicate over the warm report. The helper reads clay and chests with
+  `searchlib.SeedReport`. Loot value uses `score_seed()` of `loot-score.py`. The reports of pack 2.9.2 don't have an ore
+  census, so the ore vein filter reads the vein list `seed-<seed>.json.veincache.json` beside the report.
+- **Ranking:** by the count of missed limits, then by the loot value when the condition has `rank_by_loot`, then by the
+  sum of overshoots, then by the sum of the ratios to the limits. An overshoot is relative to the limit, because blocks
+  and counts don't have a common unit. Each near miss has the value and the limit, such as "237 blocks (limit 200)".
 
 **Corpus.** In the 650,000-seed sweep, 613,272 killed rows have the gate name and don't have a measured value. A pass
 rate from the sweep exists only for a condition with the sweep's gates at the sweep's limits or stricter. I recommend a
@@ -171,44 +176,49 @@ calibration sweep in place of the existing sweeps:
 - Phase 1 adds `-Dprobe.prefilter.measure=true`. The prefilter runs each gate of the run, writes the value of each
   gate, and doesn't kill a seed.
 - A calibration sweep of 20,000 random seeds runs for each pack version and level type: 2.9.2 `rwg`, and 2.9.2
-  `RWG2_CONTINENTS`. Full-generation records come from the seedlib tarballs of the same pack version
-  (`seedlib-*.tar.gz`). A tarball has a `seed-<seed>.json` for each seed.
-- A build script in NHseed turns each sweep into one `.npz` file with a column for each measure. numpy ships in the
-  zip for the routemap renderer.
+  `RWG2_CONTINENTS`. gtnh-seedlib doesn't have a tarball for 2.9.2, so an estimate has the text "not enough data" for a
+  full-generation filter.
+- `tools/build_corpus.py` runs the sweep, and stores the values in one `.npz` file with a column for each measure. numpy
+  ships in the zip for the routemap renderer.
 
 `nhseed/estimates.py` computes the pass rate with a 95% Wilson interval, the rule of three for zero passes, and
-the expected time per match from the formula of the design. The helper measures the prefilter and warm time per seed
-with a benchmark at the start of each search.
+the expected time per match from the formula of the design. Each search stores the prefilter and warm time per seed in
+`speed.json`, and the estimate reads the times of the latest search.
 
 ### Phase 4: search page
 
-A SolidJS page built with Vite to static files in `nhseed/web/dist/`. The helper serves the files and a JSON API with
-`ThreadingHTTPServer`, and streams progress with Server-Sent Events. The server listens on `127.0.0.1` at a random
-port, takes a random token in the URL, and rejects a request with a `Host` header other than `127.0.0.1:<port>`.
+A page in plain JavaScript in `nhseed/web/`, without a build step. The helper serves the files and a JSON API with
+`ThreadingHTTPServer`, and `app.js` requests the state of the search once per second. The server listens on
+`127.0.0.1` at port 48620, or at a random port when another program has the port. The server takes a random token in the
+URL, and rejects a request with a `Host` header other than `127.0.0.1:<port>`.
 
 The page has these views, in the order of the design's user flow:
 
 1. instance picker
 2. condition builder, with the estimate beside each filter
-3. search settings (seed count or time budget, RAM reserve, CPU cores, keep awake)
+3. search settings (seed count, RAM reserve, servers, keep awake)
 4. progress bars and the ranked results table, with near misses below the seeds inside each limit
 5. Resume button for a search in the job folder
+
+These parts come after the prototype release: a time budget, a queue of runs, the removal of a run, shopping lists, and
+filters for meteors, cliffs, and AND/OR.
 
 ### Phase 5: launcher and instance zip
 
 - **Launcher:** a Java class compiled with `--release 8`, because Prism runs a 1.7.10 instance on Java 8. The launcher
   opens the status window, starts the bundled Python with the helper, reads the page URL from the helper's stdout, and
   opens the browser. Closing the window closes the helper's stdin, and the helper stops the servers.
-- **Python:** python.org's embeddable build for Windows (the Python of the routemap zip of `build-routemap-zip.py`), and a
-  python-build-standalone build for Linux and macOS. The zip has one Python per OS.
-- **Release:** a GitHub Actions workflow in NHseed builds the page, the launcher, and the zip, and attaches a SHA-256
-  checksum file.
+- **Python:** python.org's embeddable build for Windows (the Python of the routemap zip of `build-routemap-zip.py`), and
+  a python-build-standalone build for Linux. Each zip has the Python of one OS.
+- **Release:** `tools/build_release.py` builds the launcher, both zips, and a SHA-256 checksum file. A GitHub Actions
+  workflow can run the script later.
 
 ### Phase 6: routemaps
 
 When the player clicks **Make routemap**, the helper adds a routemap job to the scheduler's queue. The job runs
-`make-routemap.py` with the assembled server. The job starts when available RAM is above the reserve and the
-free-disk check of `routemap.py` (`NEED_RAM_GB`, `NEED_DISK_GB`) passes. When the job finishes, the page has a link to the bundle in the routemap viewer.
+`make-routemap.py` with the assembled server. The job starts when available RAM is above the reserve and the free-disk
+check of `routemap.py` (`NEED_RAM_GB`, `NEED_DISK_GB`) passes. When the job finishes, the page has a link to the routemap.
+The routemap is one HTML file, so a player can open the routemap without the app.
 
 ## Search run under the app
 
@@ -221,7 +231,7 @@ flowchart LR
     warm -->|"report in done/"| helper
     pre -.->|"progress file"| helper
     warm -.->|"progress file"| helper
-    helper -->|"progress and results (SSE)"| page
+    helper -->|"progress and results"| page
 ```
 
 Solid arrow: a file or message that starts work. Dashed arrow: a progress file that the helper reads.

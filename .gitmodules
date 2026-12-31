@@ -1,0 +1,7 @@
+[submodule "vendor/gtnh-determinism"]
+	path = vendor/gtnh-determinism
+	url = ../gtnh-determinism.git
+[submodule "vendor/gtnh-seedlib"]
+	path = vendor/gtnh-seedlib
+	url = ../gtnh-seedlib.git
+	shallow = true

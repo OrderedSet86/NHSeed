@@ -1,6 +1,9 @@
 .claude/worktrees/
 .narrative_cache/
 __pycache__/
+.venv/
+.pytest_cache/
+.hypothesis/
 
 # prism.log has the account name and the list of installed instances
 *.log
@@ -11,3 +14,6 @@ spikes/phase0/results/warm/windows/
 
 gamescope.pid
 display.txt
+
+# output of tools/build_release.py
+dist/

@@ -1,0 +1,46 @@
+{
+  "name": "meowgate",
+  "filters": [
+    {
+      "measure": "village_piece",
+      "label": "smeltery",
+      "pieces": [
+        "ComponentSmeltery"
+      ],
+      "limit_blocks": 200,
+      "near_miss_blocks": 250
+    },
+    {
+      "measure": "coven_circle",
+      "label": "coven circle",
+      "limit_blocks": 500
+    },
+    {
+      "measure": "enchanting_table",
+      "label": "enchanting table",
+      "limit_blocks": 200,
+      "near_miss_blocks": 250
+    },
+    {
+      "measure": "biome_pair",
+      "label": "dry beside humid",
+      "max_gap_chunks": 0,
+      "limit_blocks": 200,
+      "near_miss_blocks": 250
+    },
+    {
+      "measure": "structure_chest_item",
+      "label": "2 Obzinite plates in one chest",
+      "items": [
+        "TConstruct:heavyPlate:15"
+      ],
+      "one_chest": true,
+      "radius_chunks": 60,
+      "minimum": 2
+    }
+  ],
+  "rank_by_loot": {
+    "item_values": "meowgate",
+    "radius_chunks": 60
+  }
+}

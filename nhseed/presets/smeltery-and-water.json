@@ -1,0 +1,20 @@
+{
+  "name": "smeltery-and-water",
+  "filters": [
+    {
+      "measure": "village_piece",
+      "label": "smeltery",
+      "pieces": [
+        "ComponentSmeltery"
+      ],
+      "limit_blocks": 300,
+      "near_miss_blocks": 350
+    },
+    {
+      "measure": "water_columns",
+      "label": "water columns",
+      "radius_chunks": 4,
+      "minimum": 256
+    }
+  ]
+}

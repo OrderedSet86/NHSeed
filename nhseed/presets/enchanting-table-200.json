@@ -1,0 +1,11 @@
+{
+  "name": "enchanting-table-200",
+  "filters": [
+    {
+      "measure": "enchanting_table",
+      "label": "enchanting table",
+      "limit_blocks": 200,
+      "near_miss_blocks": 250
+    }
+  ]
+}
