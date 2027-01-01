@@ -10,27 +10,29 @@
 - **Design:** `~/Dropbox/OrderedSetCode/meta/gtnh-seed-search-design.md` (the user's page, outside the repository).
 - **Approved build plan:** [docs/build-plan.md](docs/build-plan.md), seven phases (0 to 6). A copy of the plan file of
   the planning session.
-- **Phase 0 (checks):** done. Findings are in [README.md](README.md). Test scripts and logs are in `spikes/phase0/`.
+- **Phase 0 (checks):** done. Findings are in [docs/test-results.md](docs/test-results.md). Test scripts and logs are in
+  `spikes/phase0/`.
 - **Phase 1 (probe changes):** written, tested, and checked against each rule of `nar:gtnh`. Commit `e15361b` of
   gtnh-determinism has the changes. These files are new in `probe-build/src/main/java/com/gtnhspeedrun/worldgenprobe/`:
   `GateValues.java`, `Progress.java`, `ProgressFile.java`, `SaveFolders.java`, and `ConsoleExit.java`. `Prefilter.java`
-  and `WorldgenProbe.java` have edits. The results are under "Phase 1 findings" in [README.md](README.md). `verify.py
-  --since HEAD` has 10 findings, all in older comments and methods of `WorldgenProbe.java`.
+  and `WorldgenProbe.java` have edits. The results are under "Phase 1 findings" in
+  [docs/test-results.md](docs/test-results.md). `verify.py --since HEAD` has 10 findings, all in older comments and
+  methods of `WorldgenProbe.java`.
 - **Phase 2 (helper core):** written, and tested on Linux. The results are under "Phase 2 findings" in
-  [README.md](README.md).
-- **Phase 3 (conditions, results, and estimates):** written, and tested on Linux. The
-  results are under "Phase 3 findings" in [README.md](README.md). The full calibration sweeps wait for the public corpus
-  (see "Open work").
+  [docs/test-results.md](docs/test-results.md).
+- **Phase 3 (conditions, results, and estimates):** written, and tested on Linux. The results are under "Phase 3
+  findings" in [docs/test-results.md](docs/test-results.md). The full calibration sweeps wait for the public corpus (see
+  "Open work").
 - **Phases 4 and 5 (search page, launcher, and zips):** written. The user wanted a
   prototype release on 2026-12-30, before a public corpus. The tests are under "Release test" in
-  [README.md](README.md). `~/.cache/nhseed-phase3/dist/` has the zips. The flatpak
+  [docs/test-results.md](docs/test-results.md). `~/.cache/nhseed-phase3/dist/` has the zips. The flatpak
   Prism of the user has the app as `GTNH-Seed-Search-0.1.0-linux`, and the pack as `GT_New_Horizons_2.9.3_Java_17-26`.
 - **Phase 6 (routemaps):** written, and tested on Linux and Windows. `vendor/gtnh-seedlib` is
   shallow, at commit `0d125c1`. The checkout on this computer is sparse, with the files of
   `VENDOR_FILES` in `tools/build_release.py`. The user asked for a routemap that a player can open without Prism, so
   `routemap_page.py` puts the viewer and the routemap into one HTML file. The **Routemap** tab takes a seed that doesn't
   come from a search, and has a list of the finished routemaps. The results are under "Phase 6 findings" in
-  [README.md](README.md).
+  [docs/test-results.md](docs/test-results.md).
 - **Search page design:** the user approved the prototype in `design/search-page/` of the worktree
   `.claude/worktrees/search-page-design` (uncommitted). `design-note.md` there has the data of each view, and the parts
   that the page doesn't have yet. These questions are open:
@@ -85,8 +87,8 @@
    - The corpora don't have the structure chests, and only 200 random seeds have the biome squares. In the 2.9.3
      calibration, a prefilter run with both takes about 3.6 s per seed on one server, so 20,000 seeds take about 7 hours on three servers.
 
-   `nhseed/corpora/continents/` has the corpora of `RWG2_CONTINENTS` (see "Conditions" in
-   [README.md](README.md)), and `RWG` doesn't have a corpus. A sweep of 20,000 seeds with the measures of
+   `nhseed/corpora/continents/` has the corpora of `RWG2_CONTINENTS` (see "Odds" in
+   [docs/conditions.md](docs/conditions.md)), and `RWG` doesn't have a corpus. A sweep of 20,000 seeds with the measures of
    `random-2.9.2.npz` takes about 2.5 hours on three servers, and one sweep is for
    `RWG2_CONTINENTS` and one for `RWG`. The command continues the sweep after the first 3,000 seeds:
 
@@ -97,10 +99,10 @@
    Then run both modes of `spikes/phase3/check_corpus.py`, copy the new corpus over `random-2.9.2.npz`, and run
    `spikes/phase3/check_odds.py`.
 2. **Check of chunks away from the spawn point.** The question is under "Chunks away from the spawn point" in
-   [README.md](README.md). The report filters read at most 11 chunks around the spawn chunk, so the order doesn't change
-   their values. `structure_chest_item` and the loot value read up to 60 chunks. A routemap has chunks farther away.
-   Walk or teleport a client in a searched seed, and compare the chunks with the report. Ask the gtnh-determinism
-   session, because the session has the client test tools.
+   [docs/test-results.md](docs/test-results.md). The report filters read at most 11 chunks around the spawn chunk, so
+   the order doesn't change their values. `structure_chest_item` and the loot value read up to 60 chunks. A routemap has
+   chunks farther away. Walk or teleport a client in a searched seed, and compare the chunks with the report. Ask the
+   gtnh-determinism session, because the session has the client test tools.
 3. **Mod lists of new packs.** `routemap-bootstrap.py` reads the mod lists on the master branch of DreamAssemblerXXL. When
    the format changes again, the script takes the lists of a pinned commit, and the first search of a newer pack stops
    with "no release manifest". A gtnh-determinism release with the new format, and a move of the submodule, fix this.
