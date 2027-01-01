@@ -377,6 +377,8 @@ class SearchProgress:
     seconds_left: float | None
     # log of the last crashed server
     crash_log: Path | None
+    # jars of the instance that only work in the Minecraft client
+    excluded_mods: tuple[str, ...]
 
 
 @dataclass(frozen=True)

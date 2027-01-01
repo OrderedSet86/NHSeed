@@ -35,8 +35,9 @@ The app also makes routemaps. A routemap is an interactive map of the ores, ches
 
 ## Problems
 
-- **The search server crashes:** a client-only mod that you added to the pack can cause this. Copy the instance, remove
-  the mod from the copy, and search with the copy.
+- **The search server crashes:** a mod that you added to the pack can cause this. The app leaves out most mods that only
+  work in the Minecraft client. For another mod, copy the instance, remove the mod from the copy, and search with the
+  copy.
 - **The search waits for RAM:** close other programs, or lower **RAM to keep free** on the page.
 
 ## More

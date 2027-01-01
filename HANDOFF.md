@@ -111,8 +111,9 @@
 5. **Village scan around the spawn point.** `Prefilter.java` scans for villages around the origin. When the scan is
    around the predicted spawn point, a smaller radius is enough, also for a spawn point far from the origin.
    `Prefilter.java` reads the villages before the first chunk generation, so the change isn't a move of the code.
-6. **Client-only mods that a player added.** `make-routemap.py` moves such a mod out of the server when the boot crashes
-   (`drop_client_only_mod()`). `nhseed` stops with an error after three crashes.
+6. **Client-only mods in gtnh-determinism.** `drop_client_only_mod()` of `make-routemap.py` doesn't match the error of
+   Forge, `Caught exception from custommainmenu`, and `run_java()` skips the function because the crashed server exits
+   with code 0. `nhseed/client_mods.py` covers the app. `routemap.py` of gtnh-determinism still fails with such a mod.
 7. **Second world of a game session.** Until the player has fix jar 0.18.0, tell the player on the page
    to restart the game before the player creates the world. Notes:
    `~/.cache/nhseed-phase2/generator-order-notes.md`. Test tools: `~/.cache/gtnh-determinism/generator-order`.

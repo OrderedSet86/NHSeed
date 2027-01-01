@@ -16,6 +16,7 @@ from pathlib import Path
 
 import psutil
 import pytest
+from stub_java import CLIENT_ONLY_MODS
 
 from nhseed import search_folder
 from nhseed.scheduler import Scheduler
@@ -87,6 +88,21 @@ def testServerThatNeverWorksStopsTheSearch(tmp_path: Path) -> None:
     scheduler = Scheduler(folder, tmp_path / 'servers', Path('/bin/false'), ResourceLimits(NO_RAM_RESERVE, 1))
     with pytest.raises(ServerCrashError, match='without a result'):
         scheduler.run()
+
+
+@pytest.mark.parametrize('max_servers', [1, 4])
+def testSearchLeavesOutClientOnlyMods(tmp_path: Path, max_servers: int) -> None:
+    folder = createFolder(tmp_path, range(0, 16, 2))
+    template_dir = tmp_path / 'servers' / 'template'
+    for mod_name in (*CLIENT_ONLY_MODS, 'worldgen.jar'):
+        (template_dir / 'mods' / mod_name).touch()
+
+    scheduler = buildScheduler(tmp_path, folder, max_servers)
+    assert scheduler.run().finished
+    assert scheduler.progress.excluded_mods == CLIENT_ONLY_MODS
+    assert scheduler.progress.crash_log is None
+    assert [path.name for path in (template_dir / 'mods').iterdir()] == ['worldgen.jar']
+    assert buildScheduler(tmp_path, folder, max_servers).progress.excluded_mods == CLIENT_ONLY_MODS
 
 
 def testSecondRunChecksOnlyTheUnfinishedSeeds(tmp_path: Path) -> None:

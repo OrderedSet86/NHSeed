@@ -450,6 +450,7 @@ def _createState(seed_count: int) -> dict[str, Any]:
         'copiedShare': 0,
         'servers': [],
         'crashLog': None,
+        'excludedMods': [],
         'failures': [],
         'starred': [],
     }
@@ -601,6 +602,7 @@ class Run:
             servers=[_describeServer(status) for status in progress.servers],
             secondsLeft=progress.seconds_left,
             crashLog=None if progress.crash_log is None else str(progress.crash_log),
+            excludedMods=list(progress.excluded_mods),
             failures=search_folder.readFailures(self.path),
         )
 

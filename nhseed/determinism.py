@@ -20,6 +20,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from nhseed import client_mods
 from nhseed.vocabulary import Finding, LootTable, Position, PrismInstance, ServerSetupError
 
 
@@ -175,7 +176,11 @@ def makeRoutemap(
         progress_path = log_path.with_suffix('.progress.json')
         progress_path.unlink(missing_ok=True)
         finished_log: Path = run_java(server, java, {**properties, 'probe.progress': progress_path}, log_path, *rest)
-        return finished_log
+        excluded_mod = client_mods.excludeCrashedMod(server, finished_log)
+        if excluded_mod is None:
+            return finished_log
+        LOG.warning('mod.excluded', extra={'mod': excluded_mod})
+        return runJavaWithProgress(server, java, properties, log_path, *rest)
 
     vars(make_routemap).update(run_java=runJavaWithProgress)
     with _raisingSetupError():

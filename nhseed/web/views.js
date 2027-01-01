@@ -512,7 +512,7 @@ function describeServer({ number, activity, done, total, seed, ramGb }) {
 
 function renderSearchNotices(ui) {
   const { viewed, freeRamGb, setup } = ui;
-  const { status, phase, message, crashLog, servers, blockedReason, reserveGb } = viewed;
+  const { status, phase, message, crashLog, excludedMods, servers, blockedReason, reserveGb } = viewed;
   const { serverRamGb } = setup.computer;
   const copyLog = crashLog ? renderButton("copy", `${drawSymbol("copy")} Log`, { value: crashLog, attributes: `title="${escapeHtml(crashLog)}"` }) : "";
   const notices = [];
@@ -520,6 +520,10 @@ function renderSearchNotices(ui) {
   if (status === "running" && !phase && servers.length === 0 && freeRamGb < reserveGb + serverRamGb) {
     const smaller = Math.floor(freeRamGb - serverRamGb);
     notices.push(renderNotice("wait", `Waiting for RAM, ${freeRamGb} of ${reserveGb + serverRamGb} GB free`, smaller >= 1 ? renderButton("lower-reserve", `Keep only ${smaller} GB free`, { value: smaller }) : ""));
+  }
+  if (excludedMods.length) {
+    const detail = "Mods that only work in the Minecraft client crash a search server. Your instance still has them";
+    notices.push(renderNotice("wait", `Left out ${excludedMods.map(escapeHtml).join(", ")}`, "", detail));
   }
   if (crashLog && status === "running") notices.push(renderNotice("wait", "A server crashed and restarted", copyLog));
   if (status === "crashed" || status === "failed") notices.push(renderNotice("bad", escapeHtml(message), copyLog));

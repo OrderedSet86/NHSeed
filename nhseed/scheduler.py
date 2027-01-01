@@ -13,7 +13,7 @@ from itertools import count
 from pathlib import Path
 from typing import Any
 
-from nhseed import host, measures, ranking, server_files, server_plan, time_left
+from nhseed import client_mods, host, measures, ranking, server_files, server_plan, time_left
 from nhseed.closest import ClosestSeeds
 from nhseed.search_folder import SearchFolder
 from nhseed.server_process import HEAP_GIB, ServerProcess
@@ -84,6 +84,7 @@ class Scheduler:
         self._crashes_by_seed: Counter[Seed] = Counter()
         self._crashes_without_result = 0
         self._crash_log: Path | None = None
+        self._excluded_mods = client_mods.listExcludedMods(servers_dir / 'template')
         self._prefilter_workers: list[PrefilterWorker] = []
         self._warm_workers: list[WarmWorker] = []
         self._run_times: dict[PrefilterStage, list[PrefilterRunTime]] = {stage: [] for stage in PrefilterStage}
@@ -285,6 +286,12 @@ class Scheduler:
 
     def _countCrash(self, server: ServerProcess) -> None:
         MAX_CRASHES_WITHOUT_RESULT = 3
+        template_dir = self._servers_dir / 'template'
+        excluded_mod = client_mods.excludeCrashedMod(template_dir, server.log_path)
+        if excluded_mod is not None:
+            self._excluded_mods = client_mods.listExcludedMods(template_dir)
+            LOG.warning('mod.excluded', extra={'mod': excluded_mod, 'log': str(server.log_path)})
+            return
         self._crashes_without_result += 1
         self._crash_log = server.log_path
         LOG.warning('server.crashed', extra={'log': str(server.log_path)})
@@ -450,6 +457,7 @@ class Scheduler:
             servers=tuple(sorted(statuses, key=lambda status: status.number)),
             seconds_left=self._estimateSecondsLeft(),
             crash_log=self._crash_log,
+            excluded_mods=self._excluded_mods,
         )
 
     def _logProgress(self) -> None:

@@ -14,6 +14,8 @@ seed:
     9001                the prefilter doesn't finish the seed
     other even seeds    the seed passes, and the server writes a report
 
+A server with a jar from `CLIENT_ONLY_MODS` in `mods` writes the error of Forge, and exits before the first seed.
+
 Usage:
     $ python3 stub_java.py -Dprobe.prefilter=@seeds.txt -Dprobe.prefilter.out=rows.jsonl -jar server.jar nogui
 """
@@ -30,17 +32,36 @@ from pathlib import Path
 
 CRASH_EXIT_CODE = 3
 HANGING_SEED = 9001
+CLIENT_ONLY_MODS = ('SimpleWorldTimer-1.7.10-1.1.2.jar', 'custommainmenu-1.14.1.jar')
 
 
 def main() -> int:
     properties = dict(arg[2:].split('=', 1) for arg in sys.argv if arg.startswith('-D'))
     threading.Thread(target=exitWhenStdinCloses, daemon=True).start()
+    for mod_name in CLIENT_ONLY_MODS:
+        if (Path('mods') / mod_name).exists():
+            print(buildForgeError(mod_name))
+            return 0
     if 'probe.prefilter' in properties:
         seeds_path, rows_path = Path(properties['probe.prefilter'][1:]), Path(properties['probe.prefilter.out'])
         checkSeeds(seeds_path, rows_path, with_chests='probe.prefilter.chests' in properties)
     else:
         generateSeeds(Path(properties['probe.daemon']))
     return 0
+
+
+def buildForgeError(mod_name: str) -> str:
+    """Return the lines of a GTNH 2.9.3 server with Custom Main Menu. The name of the jar is `mod_name`."""
+    return f"""\
+[18:08:13] [Server thread/WARN] [mixin]: Error loading class: net/minecraft/client/gui/GuiScreen \
+(java.lang.RuntimeException: Attempted to load class bdw for invalid side SERVER)
+[18:08:00] [Server thread/ERROR] [FML]: Fatal errors were detected during the transition from PREINITIALIZATION
+\tUCH\ttasknh{{0.14.6}} [TaskNH] (tasknh-0.14.6.jar)\x20
+\tUCE\tcustommainmenu{{1.14.1}} [Custom Main Menu] ({mod_name})\x20
+\tUCH\tWR-CBE|Core{{1.7.13}} [WR-CBE Core] (WR-CBE-1.7.13.jar)\x20
+[18:08:00] [Server thread/ERROR] [FML]: Caught exception from custommainmenu
+java.lang.NoClassDefFoundError: net/minecraft/client/gui/GuiScreen
+Caused by: java.lang.RuntimeException: Attempted to load class bdw for invalid side SERVER"""
 
 
 def exitWhenStdinCloses() -> None:
