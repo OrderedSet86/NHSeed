@@ -98,7 +98,7 @@ def buildPrefilterProperties(condition: Condition, stage: PrefilterStage) -> dic
 
 def _buildSiteProperties(condition: Condition) -> dict[str, str]:
     filters = condition.prefilter_filters
-    return {
+    properties = {
         **_buildVillageProperties([entry for entry in filters if isinstance(entry, VillagePieceFilter)]),
         **_buildDungeonProperties([entry for entry in filters if isinstance(entry, EnchantingTableFilter)]),
         **_buildCovenProperties([entry for entry in filters if isinstance(entry, CovenCircleFilter)]),
@@ -107,6 +107,10 @@ def _buildSiteProperties(condition: Condition) -> dict[str, str]:
         # The default cache has 256 chunks. A seed with villages, dungeons, and coven circles needs up to 1,200 chunks.
         'probe.prefilter.chunkcache': '2048',
     }
+    if condition.allowed_misses == 0:
+        return properties
+    # a gate drops a seed at the first miss
+    return {name: value for name, value in properties.items() if not name.startswith('probe.prefilter.gate.')}
 
 
 def needsChestStage(condition: Condition) -> bool:
@@ -176,24 +180,21 @@ def countChunks(blocks: int) -> int:
 
 
 def matchRow(condition: Condition, row: Mapping[str, Any], dry_biomes: Collection[int]) -> SeedMatch | None:
-    """Return null when the seed fails a prefilter filter. `dry_biomes` has the ids of the biomes without rain."""
+    """Return null when the prefilter filters reject the seed. `dry_biomes` has the ids of the biomes without rain."""
     # a row without `spawn` is from a seed whose terrain stage failed
     if 'kill' in row or 'spawn' not in row:
         return None
-    findings = []
-    for entry in condition.prefilter_filters:
-        finding = measureRow(entry, row, dry_biomes)
-        if finding is None or not ranking.insideNearMissBand(entry.limit, finding.value):
-            return None
-        findings.append(finding)
-    return SeedMatch(seed=Seed(row['seed']), spawn=readSpawn(row), findings=tuple(findings))
+    findings = tuple(measureRow(entry, row, dry_biomes) for entry in condition.prefilter_filters)
+    if ranking.isRejected(condition, findings):
+        return None
+    return SeedMatch(seed=Seed(row['seed']), spawn=readSpawn(row), findings=findings)
 
 
 def matchChests(condition: Condition, match: SeedMatch, row: Mapping[str, Any]) -> SeedMatch | None:
-    """Add the findings of the chest filters and the loot value. Return null when the seed fails a chest filter."""
+    """Add the findings of the chest filters and the loot value. Return null when the filters reject the seed."""
     if 'spawn' not in row:
         return None
-    extended = _addFindings(match, condition.chest_filters, measureChests(condition, match.spawn, row))
+    extended = _addFindings(condition, match, measureChests(condition, match.spawn, row))
     loot = condition.loot_ranking
     if extended is None or loot is None:
         return extended
@@ -202,38 +203,30 @@ def matchChests(condition: Condition, match: SeedMatch, row: Mapping[str, Any]) 
 
 
 def matchReport(condition: Condition, match: SeedMatch, report_path: Path) -> SeedMatch | None:
-    """Add the findings of the report filters to `match`. Return null when the seed fails a report filter."""
+    """Add the findings of the report filters to `match`. Return null when the filters reject the seed."""
     report = determinism.Report(report_path)
     findings = measureReport(condition, match.spawn, report)
-    return _addFindings(addHeights(match, report), condition.report_filters, findings)
+    return _addFindings(condition, addHeights(match, report), findings)
 
 
 def addHeights(match: SeedMatch, report: determinism.Report) -> SeedMatch:
     def complete(position: Position) -> Position:
         return position if position.y is not None else replace(position, y=report.findHeight(position))
 
-    findings = [
-        replace(
+    def completeFinding(finding: Finding) -> Finding:
+        return replace(
             finding,
             position=None if finding.position is None else complete(finding.position),
             places=tuple(replace(place, position=complete(place.position)) for place in finding.places),
         )
-        for finding in match.findings
-    ]
+
+    findings = (None if finding is None else completeFinding(finding) for finding in match.findings)
     return replace(match, findings=tuple(findings))
 
 
-def _addFindings(
-    match: SeedMatch,
-    filters: Iterable[ChestStageFilter | ReportFilter],
-    findings: Iterable[Finding | None],
-) -> SeedMatch | None:
-    passed = []
-    for entry, finding in zip(filters, findings, strict=True):
-        if finding is None or not ranking.insideNearMissBand(entry.limit, finding.value):
-            return None
-        passed.append(finding)
-    return replace(match, findings=(*match.findings, *passed))
+def _addFindings(condition: Condition, match: SeedMatch, findings: Iterable[Finding | None]) -> SeedMatch | None:
+    extended = replace(match, findings=(*match.findings, *findings))
+    return None if ranking.isRejected(condition, extended.findings) else extended
 
 
 def measureChests(condition: Condition, spawn: Position, row: Mapping[str, Any]) -> list[Finding | None]:

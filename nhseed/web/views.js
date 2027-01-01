@@ -121,7 +121,7 @@ function findActive(ui) {
 /* A generated world takes many times longer than a fast check, so a share of the seeds isn't a share of the time. */
 function estimateShareDone({ status, checked, seeds, elapsedSeconds, secondsLeft }) {
   if (status === "finished") return 1;
-  const share = secondsLeft === null ? checked / seeds : elapsedSeconds / (elapsedSeconds + secondsLeft);
+  const share = secondsLeft === null ? checked / Math.max(1, seeds) : elapsedSeconds / (elapsedSeconds + secondsLeft);
   return Math.min(share, 0.99);
 }
 
@@ -394,7 +394,8 @@ function drawFinds(distances, spawn, scale) {
 /// runs
 
 function nameRun(run, ui) {
-  return run.condition.title || `Run ${ui.runs.length - ui.runs.findIndex(({ id }) => id === run.id)}`;
+  const name = run.condition.title || `Run ${ui.runs.length - ui.runs.findIndex(({ id }) => id === run.id)}`;
+  return run.condition.allowedMisses ? `${name}, 1 miss` : name;
 }
 
 function formatStart(seconds) {
@@ -446,7 +447,7 @@ function renderSearch(ui) {
 
 /** A search without a match has the rejected seeds that are closest to a match. */
 function renderClosest(ui) {
-  const closest = ui.viewed.closest.map((seed) => ({ ...seed, missedLimits: seed.findings.filter(({ outcome }) => outcome !== "passed").length }));
+  const closest = ui.viewed.closest.map((seed) => ({ ...seed, isNearMiss: true, missedLimits: seed.findings.filter(({ outcome }) => outcome !== "passed").length }));
   return closest.length ? renderResults(ui, closest, true) : "";
 }
 
@@ -454,8 +455,8 @@ function listShownResults(ui) {
   const ranked = rankMatches(ui.limits, ui.viewed.matches);
   const { index, descending } = ui.sort;
   if (index === null) return ranked;
-  const read = ({ findings }) => findings[index].value;
-  return ranked.sort((a, b) => Math.sign(a.missedLimits) - Math.sign(b.missedLimits) || (read(a) - read(b)) * (descending ? -1 : 1));
+  const read = ({ findings }) => findings[index].value ?? Number.MAX_SAFE_INTEGER;
+  return ranked.sort((a, b) => a.isNearMiss - b.isNearMiss || (read(a) - read(b)) * (descending ? -1 : 1));
 }
 
 const BOOTING_SERVERS = { booting_checks: "Check server", booting_worlds: "World server" };
@@ -468,31 +469,33 @@ function describeBoot(servers) {
 function renderSearchHead(ui, results) {
   const { viewed, disconnected } = ui;
   const { status, checked, seeds, servers, elapsedSeconds, secondsLeft, matchCount, phase, copiedShare } = viewed;
-  const isCopying = phase === "preparing";
+  const isChoosing = phase === "choosing";
+  const isCopying = phase === "preparing" || isChoosing;
   const isStarting = status === "running" && !isCopying && servers.every(({ activity }) => activity in BOOTING_SERVERS);
   const bootShare = Math.max(0, ...servers.map(({ done, total }) => done / total));
-  const shareDone = isCopying ? copiedShare : isStarting && secondsLeft === null ? bootShare : estimateShareDone(viewed);
+  const shareDone = isChoosing ? 0 : isCopying ? copiedShare : isStarting && secondsLeft === null ? bootShare : estimateShareDone(viewed);
   const hasTotal = !isCopying && secondsLeft !== null;
-  const matches = results.filter((match) => match.missedLimits === 0).length;
+  const matches = results.filter((match) => !match.isNearMiss).length;
   const noMatch = status === "finished" ? `No match in ${pluralize(seeds, "seed")}` : "No match yet";
   const title = matchCount === 0 ? noMatch : isTightened(ui) ? `${matches} of ${pluralize(matchCount, "match")}` : pluralize(matchCount, "match");
-  const heading = isCopying ? "Preparing" : isStarting ? describeBoot(servers) : title;
+  const heading = isChoosing ? "Choosing seeds" : isCopying ? "Preparing" : isStarting ? describeBoot(servers) : title;
   const states = { running: !hasTotal ? "" : `${formatDuration(secondsLeft)} left`, stopped: "Stopped", crashed: "Stopped", failed: "Stopped", finished: formatDuration(elapsedSeconds) };
   const active = findActive(ui);
   const blocked = viewed.blockedReason || disconnected || active ? "disabled" : "";
   const waiting = active && active.id !== viewed.id ? `title="Stop ${escapeHtml(nameRun(active, ui))} first"` : "";
   const button = status === "running" ? renderButton("stop", ui.isStopping ? "Stopping" : "Stop", { attributes: ui.isStopping ? "disabled" : "" })
-    : status === "finished" ? renderButton("more-seeds", `${drawSymbol("plus")} ${formatCount(seeds)}`, { attributes: `${blocked} aria-label="Check ${formatCount(seeds)} more seeds" ${waiting || 'title="Check more seeds"'}` })
+    : status === "finished" ? viewed.condition.allowedMisses ? "" : renderButton("more-seeds", `${drawSymbol("plus")} ${formatCount(seeds)}`, { attributes: `${blocked} aria-label="Check ${formatCount(seeds)} more seeds" ${waiting || 'title="Check more seeds"'}` })
       : renderButton("resume", "Resume", { value: viewed.id, style: "primary", attributes: `${blocked} ${waiting}` });
+  const allowMiss = viewed.canAllowMiss ? renderButton("allow-miss", "Allow 1 miss", { value: viewed.id, style: "primary", attributes: `${blocked} ${waiting || 'title="Run the other checks on the seeds that miss only one filter"'}` }) : "";
   const open = ui.openPanels.has("machinery") || (status === "running" && checked === 0 && servers.length > 0);
   const bootLeft = Math.max(0, ...servers.map(({ done, total }) => total - done));
   const bootText = isStarting && servers.length ? ` · ${formatDuration(bootLeft)} to start` : "";
   const totalText = hasTotal && status !== "finished" ? `<b>Total progress ${computePercent(viewed)}%</b> · ` : "";
-  const count = status === "finished" ? `All ${pluralize(checked, "seed")} checked` : `${formatCount(checked)} / ${formatCount(seeds)} seeds checked${bootText}`;
+  const count = status === "finished" ? `All ${pluralize(checked, "seed")} checked` : viewed.condition.allowedMisses ? `${pluralize(seeds, "seed")} with 1 miss${bootText}` : `${formatCount(checked)} / ${formatCount(seeds)} seeds checked${bootText}`;
   const percent = shareDone * 100;
-  return `<header class="search-head"><div class="headline"><h1>${heading}</h1><div class="buttons"><span>${states[status]}</span>${button}</div></div>
+  return `<header class="search-head"><div class="headline"><h1>${heading}</h1><div class="buttons"><span>${states[status]}</span>${allowMiss}${button}</div></div>
     ${status === "finished" ? "" : `<div class="bar" role="progressbar" aria-label="Progress" title="${hasTotal ? "Time of the whole search: server starts, fast checks, and world generation" : ""}" aria-valuenow="${Math.round(percent)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div>`}
-    <div class="progress-line"><span class="soft">${isCopying ? `Copying the pack into a search server, ${Math.round(percent)}%` : totalText + count}</span>${servers.length ? renderDisclosure("machinery", pluralize(servers.length, "server"), open) : ""}</div>${open && servers.length ? renderMachinery(ui) : ""}</header>`;
+    <div class="progress-line"><span class="soft">${isChoosing ? "Seeds of the last search that miss one filter" : isCopying ? `Copying the pack into a search server, ${Math.round(percent)}%` : totalText + count}</span>${servers.length ? renderDisclosure("machinery", pluralize(servers.length, "server"), open) : ""}</div>${open && servers.length ? renderMachinery(ui) : ""}</header>`;
 }
 
 function renderMachinery({ viewed }) {
@@ -556,7 +559,7 @@ function describeColumn(filter) {
 function renderTable(ui, shown, selected, areClosest) {
   const { filters } = ui.limits;
   const rankByLoot = ui.limits.rankByLoot && !areClosest;
-  const nearMisses = shown.filter((match) => match.missedLimits > 0);
+  const nearMisses = shown.filter((match) => match.isNearMiss);
   const columns = filters.length + (rankByLoot ? 4 : 3);
   const rows = (matches) => matches.map((match) => renderRow(match, match === selected, ui, columns, areClosest)).join("");
   const head = filters.map((filter, index) => {
@@ -565,7 +568,7 @@ function renderTable(ui, shown, selected, areClosest) {
     return `<th scope="col" aria-sort="${sorted}" data-filter="${index}">${renderButton("sort", `${drawFilterIcon(filter, 28)}<small>${describeColumn(filter)}</small>`, { value: index, style: "column-head", attributes: `title="${escapeHtml(explainLimit(filter))}" aria-label="Sort by ${escapeHtml(explainLimit(filter))}"` })}</th>`;
   });
   return `<div class="table-wrap"><table><thead><tr><th scope="col"><span class="hidden">New</span></th><th scope="col"><span class="hidden">Seed</span></th>${rankByLoot ? `<th scope="col" title="Value of the village and dungeon chests"><span class="column-head">${drawIcon("loot_value", undefined, 28)}<small>loot</small></span></th>` : ""}${head.join("")}<th scope="col"><span class="hidden">Star</span></th></tr></thead>
-    <tbody>${rows(shown.filter((match) => match.missedLimits === 0))}</tbody>
+    <tbody>${rows(shown.filter((match) => !match.isNearMiss))}</tbody>
     ${nearMisses.length ? `<tbody><tr class="group" id="near-misses"><th colspan="${columns}" scope="rowgroup"><span class="missed">${areClosest ? "Closest seeds" : pluralize(nearMisses.length, "near miss")}</span></th></tr>${rows(nearMisses)}</tbody>` : ""}</table></div>`;
 }
 

@@ -59,6 +59,7 @@
 | `conditions.py` | The condition file and the presets |
 | `measures.py` | The prefilter options of a condition, and the value of each filter for a row or a report |
 | `closest.py` | The rejected seeds that are closest to a match, and the rejections of each filter |
+| `one_miss.py` | The choice of the seeds for the **Allow 1 miss** button: seeds of a finished search that fail one filter |
 | `ranking.py` | The limit check, and the sort key of a match |
 | `corpus.py` | The values of a calibration sweep or a search with gates, and the check of the seeds against a condition |
 | `odds.py` | The odds of a condition |

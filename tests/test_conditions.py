@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,9 @@ LIST_FILTER = {
 
 @given(conditions_with_prefilter)
 def testConditionRoundTripsThroughItsFile(condition: Condition) -> None:
-    assert conditions.parseCondition(conditions.formatCondition(condition)) == condition
+    for allowed_misses in range(len(conditions.listFilters(condition))):
+        loose = replace(condition, allowed_misses=allowed_misses)
+        assert conditions.parseCondition(conditions.formatCondition(loose)) == loose
 
 
 @pytest.mark.parametrize('preset_path', sorted(conditions.PRESETS_DIR.glob('*.json')), ids=lambda path: path.stem)
@@ -94,6 +97,8 @@ def testInvalidFilterIsRejected(raw_filter: dict[str, Any]) -> None:
         {'name': 'a', 'filters': []},
         {'name': '../a', 'filters': [PIECE_FILTER]},
         {'name': 'a', 'filters': [PIECE_FILTER], 'rank_by_loot': {'item_values': 'meowgate'}},
+        {'name': 'a', 'filters': [PIECE_FILTER], 'allowed_misses': 1},
+        {'name': 'a', 'filters': [PIECE_FILTER], 'allowed_misses': -1},
     ],
 )
 def testInvalidConditionIsRejected(raw_condition: object) -> None:

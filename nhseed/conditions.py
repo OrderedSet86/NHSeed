@@ -50,12 +50,17 @@
           "minimum": 100
         }
       ],
-      "rank_by_loot": {"item_values": "meowgate", "radius_chunks": 60}
+      "rank_by_loot": {"item_values": "meowgate", "radius_chunks": 60},
+      "allowed_misses": 1
     }
 
 A limit is hard when the filter doesn't have `near_miss_blocks` or `near_miss_minimum`. These fields are optional:
 
-    near_miss_blocks, near_miss_minimum, item_caps, dry_biome, max_gap_chunks, one_chest, rank_by_loot
+    near_miss_blocks, near_miss_minimum, item_caps, dry_biome, max_gap_chunks, one_chest, rank_by_loot,
+    allowed_misses
+
+A match can fail `allowed_misses` of the filters. When misses are allowed, each site of each seed is measured, so a seed
+of the `stargate` preset takes about 10 times as long.
 
 `pieces` has the class names of village pieces, and `mixes` has the names of GregTech ore mixes. One of the pieces or
 mixes is enough. `item_values` is a mapping, or the name of a file in `value_tables/`.
@@ -141,12 +146,16 @@ def parseCondition(condition_text: str) -> Condition:
         raise ConditionError('"filters" is empty. A condition needs at least one filter')
 
     filters = [_parseFilter(raw_filter) for raw_filter in raw_filters]
+    allowed_misses = _readField(raw_condition, 'allowed_misses', int, default=0)
+    if not 0 <= allowed_misses < len(filters):
+        raise ConditionError(f'bad allowed_misses {allowed_misses} (expected a number from 0 to {len(filters) - 1})')
     return Condition(
         name=name,
         prefilter_filters=tuple(entry for entry in filters if isinstance(entry, PrefilterFilter)),
         report_filters=tuple(entry for entry in filters if isinstance(entry, ReportFilter)),
         chest_filters=tuple(entry for entry in filters if isinstance(entry, ChestStageFilter)),
         loot_ranking=_parseLootRanking(raw_condition['rank_by_loot']) if 'rank_by_loot' in raw_condition else None,
+        allowed_misses=allowed_misses,
     )
 
 
@@ -158,6 +167,8 @@ def formatCondition(condition: Condition) -> str:
     ranking = condition.loot_ranking
     if ranking is not None:
         raw_condition['rank_by_loot'] = {**_formatLootTable(ranking.table), 'radius_chunks': ranking.radius_chunks}
+    if condition.allowed_misses:
+        raw_condition['allowed_misses'] = condition.allowed_misses
     return json.dumps(raw_condition, indent=2, ensure_ascii=False) + '\n'
 
 

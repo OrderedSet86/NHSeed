@@ -47,6 +47,11 @@ the results, below the seeds inside each limit. Seeds sort by the count of misse
 the condition has `rank_by_loot`, and then by the overshoot. The overshoot is relative to the limit, because blocks and
 counts don't have a common unit.
 
+A condition with `allowed_misses` 1 matches a seed that fails one filter. A search of random seeds with `allowed_misses`
+is slow, because a
+seed isn't skipped at the first miss. The **Allow 1 miss** button of the page takes the seeds
+from a finished search, and runs only the checks that these seeds don't have yet.
+
 ## Odds
 
 `nhseed estimate` prints the share of random seeds that match a condition, before a search:

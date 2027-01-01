@@ -33,7 +33,7 @@ def formatResults(folder: SearchFolder, summary: SearchSummary) -> str:
     CELL_WIDTH = 34
     condition = folder.condition
     filters = conditions.listFilters(condition)
-    inside_limits = [match for match in summary.matches if not ranking.buildRankKey(condition, match).missed_limits]
+    inside_limits = [match for match in summary.matches if not ranking.isNearMiss(condition, match)]
     rate = estimates.estimatePassRate(len(inside_limits), len(folder.seeds))
     lines = [
         f'{len(inside_limits)} of {len(folder.seeds)} seeds match {condition.name} ({_formatRate(rate)}), '
@@ -81,7 +81,9 @@ def formatEstimate(condition: Condition, odds: Odds, speed: SearchSpeed) -> str:
     return '\n'.join(lines)
 
 
-def _formatFinding(limit: Limit, finding: Finding) -> str:
+def _formatFinding(limit: Limit, finding: Finding | None) -> str:
+    if finding is None:
+        return 'not found'
     match limit.kind:
         case LimitKind.AT_MOST:
             text, limit_text = f'{finding.value:.0f} blocks', f'limit {limit.value}'

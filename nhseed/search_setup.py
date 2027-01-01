@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 from nhseed import measures, search_folder, server_files
@@ -38,8 +38,21 @@ def createSearch(
     if settings.world_type not in instance.world_types:
         world_types = ', '.join(instance.world_types)
         raise ServerSetupError(f'bad --world-type {settings.world_type!r} (expected one of {world_types})')
+    return createFolder(data_dir, condition, settings, drawSeeds(seed_count))
+
+
+def createFolder(
+    data_dir: Path,
+    condition: Condition,
+    settings: SearchSettings,
+    seeds: Iterable[Seed],
+) -> Path:
+    """
+    Raises:
+        SearchFolderError: a search with the name started in this second.
+    """
     folder_path = data_dir / 'searches' / f'{time.strftime("%Y-%m-%d-%H%M%S")}-{condition.name}'
-    search_folder.createSearchFolder(folder_path, condition, settings, drawSeeds(seed_count))
+    search_folder.createSearchFolder(folder_path, condition, settings, seeds)
     return folder_path
 
 

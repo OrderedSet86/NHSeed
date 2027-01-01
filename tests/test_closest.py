@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 from generated_searches import DRY_BIOMES, conditions_with_prefilter, prefilterRows
@@ -10,8 +11,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from nhseed import conditions, measures
-from nhseed.closest import ClosestSeeds
-from nhseed.vocabulary import CheckOutcome, Condition
+from nhseed.closest import ClosestSeeds, findLastGate
+from nhseed.vocabulary import BiomePairFilter, CheckOutcome, Condition
 
 
 STARGATE = conditions.readCondition('stargate')
@@ -39,6 +40,13 @@ def testKilledSeedHasThePassedAndTheUncheckedFilters() -> None:
     assert outcomes['village_piece'] is outcomes['coven_circle'] is CheckOutcome.PASSED
     assert outcomes['enchanting_table'] is CheckOutcome.MISSED
     assert outcomes['biome_pair'] is CheckOutcome.UNCHECKED
+
+
+def testLastGateNeedsAGateForEachSiteFilter() -> None:
+    assert findLastGate(STARGATE) is None
+    gated_filters = tuple(entry for entry in STARGATE.prefilter_filters if not isinstance(entry, BiomePairFilter))
+    assert findLastGate(replace(STARGATE, prefilter_filters=gated_filters)) == 'enchant'
+    assert findLastGate(replace(STARGATE, prefilter_filters=gated_filters[:1])) == 'villagepiece'
 
 
 @given(conditions_with_prefilter, st.lists(prefilterRows(), max_size=12))

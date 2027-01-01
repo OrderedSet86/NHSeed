@@ -3,7 +3,7 @@
 The script takes the command line of a server, and answers with the files of the probe. The behaviour depends on the
 seed:
 
-    odd                 the prefilter kills the seed
+    odd                 the village gate kills the seed. Without the gate, the row has a far village
     1000 to 1998, even  the first server that generates the seed crashes
     2000 to 2998, even  each server that generates the seed crashes
     3000 to 3998, even  the probe reports an error for the seed
@@ -44,7 +44,12 @@ def main() -> int:
             return 0
     if 'probe.prefilter' in properties:
         seeds_path, rows_path = Path(properties['probe.prefilter'][1:]), Path(properties['probe.prefilter.out'])
-        checkSeeds(seeds_path, rows_path, with_chests='probe.prefilter.chests' in properties)
+        checkSeeds(
+            seeds_path,
+            rows_path,
+            with_chests='probe.prefilter.chests' in properties,
+            with_gate='probe.prefilter.gate.villagepiece' in properties,
+        )
     else:
         generateSeeds(Path(properties['probe.daemon']))
     return 0
@@ -69,7 +74,7 @@ def exitWhenStdinCloses() -> None:
     os._exit(0)
 
 
-def checkSeeds(seeds_path: Path, rows_path: Path, *, with_chests: bool) -> None:
+def checkSeeds(seeds_path: Path, rows_path: Path, *, with_chests: bool, with_gate: bool) -> None:
     crashing_seeds = range(7000, 8000, 2) if with_chests else range(4000, 5000, 2)
     rows_path.with_name('biomes.json').write_text('{"biomes": []}', encoding='utf-8')
     with rows_path.open('w', encoding='utf-8') as rows_file:
@@ -80,14 +85,16 @@ def checkSeeds(seeds_path: Path, rows_path: Path, *, with_chests: bool) -> None:
                 rows_file.write('{"seed": 40')
                 rows_file.flush()
                 os._exit(CRASH_EXIT_CODE)
-            rows_file.write(json.dumps(buildChestRow(seed) if with_chests else buildRow(seed)) + '\n')
+            row = buildChestRow(seed) if with_chests else buildRow(seed, with_gate=with_gate)
+            rows_file.write(json.dumps(row) + '\n')
     print('[prefilter] done: 100 seeds in 25.0 s (4 seeds/s)', flush=True)
 
 
-def buildRow(seed: int) -> dict[str, object]:
-    if seed % 2:
+def buildRow(seed: int, *, with_gate: bool) -> dict[str, object]:
+    if seed % 2 and with_gate:
         return {'seed': seed, 'kill': 'villagepiece', 'value': None}
-    village = {'c': [1, 1], 'pieces': '1 pieces: House2@100,64,0..110,70,0', 'water_veto': []}
+    x = 900 if seed % 2 else 100
+    village = {'c': [1, 1], 'pieces': f'1 pieces: House2@{x},64,0..{x + 10},70,0', 'water_veto': []}
     return {'seed': seed, 'spawn': [5, 64, 0], 'village_starts': [village]}
 
 

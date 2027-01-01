@@ -173,6 +173,8 @@ class Condition:
     report_filters: tuple[ReportFilter, ...]
     chest_filters: tuple[ChestStageFilter, ...] = ()
     loot_ranking: LootRanking | None = None
+    # number of filters that a match can fail
+    allowed_misses: int = 0
 
 
 @dataclass(frozen=True)
@@ -212,11 +214,14 @@ class Finding:
 
 @dataclass(frozen=True)
 class SeedMatch:
-    """`findings` has the order of `conditions.listFilters()`, and ends at the last measured filter."""
+    """`findings` has the order of `conditions.listFilters()`, and ends at the last measured filter.
+
+    A finding is null when the scan doesn't have a place for the filter.
+    """
 
     seed: Seed
     spawn: Position
-    findings: tuple[Finding, ...]
+    findings: tuple[Finding | None, ...]
     loot_value: float = 0
 
 

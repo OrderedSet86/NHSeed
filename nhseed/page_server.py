@@ -151,6 +151,7 @@ _POST_ANSWERS: Mapping[str, PostAnswer] = {
         request['worldType'],
     ),
     '/api/start': lambda app, request: app.start(request['condition'], request),
+    '/api/allow-miss': lambda app, request: app.allowMiss(request['id'], request),
     '/api/resume': lambda app, request: app.resume(request['id'], request, int(request.get('moreSeeds', 0))),
     '/api/stop': lambda app, _: app.stop(),
     '/api/reserve': lambda app, request: app.changeReserve(float(request['reserveGb'])),

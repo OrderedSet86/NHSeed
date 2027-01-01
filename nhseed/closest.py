@@ -33,9 +33,21 @@ _FILTER_KIND_BY_GATE: Mapping[str, type[PrefilterFilter]] = {
 }
 
 
+def findLastGate(condition: Condition) -> str | None:
+    """Return the `kill` value of a seed that passed the other site filters.
+
+    The value is null when a site filter doesn't have a gate.
+    """
+    kinds = {type(entry) for entry in condition.prefilter_filters}
+    if not kinds <= set(_FILTER_KIND_BY_GATE.values()):
+        return None
+    return next((gate for gate, kind in reversed(list(_FILTER_KIND_BY_GATE.items())) if kind in kinds), None)
+
+
 class ClosestSeeds:
-    def __init__(self, condition: Condition) -> None:
+    def __init__(self, condition: Condition, max_seeds: int = 5) -> None:
         self._condition = condition
+        self._max_seeds = max_seeds
         self._filters = conditions.listFilters(condition)
         # sorted, with the closest seed first
         self._ranked: list[CheckedSeed] = []
@@ -91,9 +103,7 @@ class ClosestSeeds:
         unchecked = [FilterCheck(CheckOutcome.UNCHECKED, None)] * (len(self._filters) - len(findings))
         checks = [self._checkFinding(index, finding) for index, finding in enumerate(findings)]
         rejecting_index = next(
-            index
-            for index, finding in enumerate(findings)
-            if finding is None or not ranking.insideNearMissBand(self._filters[index].limit, finding.value)
+            index for index in range(len(findings)) if ranking.isRejected(self._condition, findings[: index + 1])
         )
         self.rejections[rejecting_index] += 1
         self._insert(CheckedSeed(candidate.seed, candidate.spawn, (*checks, *unchecked)))
@@ -105,9 +115,8 @@ class ClosestSeeds:
         return FilterCheck(CheckOutcome.PASSED if passed else CheckOutcome.MISSED, finding)
 
     def _insert(self, checked: CheckedSeed) -> None:
-        MAX_SEEDS = 5
         bisect.insort(self._ranked, checked, key=self._buildKey)
-        del self._ranked[MAX_SEEDS:]
+        del self._ranked[self._max_seeds :]
 
     def _buildKey(self, checked: CheckedSeed) -> tuple[int, float, Seed]:
         # The place is outside the scan. The scan ends near the limit, so the distance isn't known.

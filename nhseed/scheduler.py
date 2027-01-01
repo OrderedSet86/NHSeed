@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import heapq
 import logging
+import math
 import statistics
 import threading
 import time
@@ -152,12 +153,17 @@ class Scheduler:
 
     def _queueChestBatches(self) -> None:
         """Wait for a full batch while `SITES` runs, because the boot of a server takes as long as 40 seeds."""
+        # a server writes the last result of a batch of this size after 5 minutes
+        MAX_LAST_BATCH_SEEDS = 150
         unfinished_stages = [batch.stage for batch in self._batches]
         unfinished_stages += [worker.stage for worker in self._prefilter_workers]
         waiting = self._waiting_for_chests
-        partial_batch_seeds = len(waiting) % _CHEST_BATCH_SEEDS if PrefilterStage.SITES in unfinished_stages else 0
+        batch_seeds, partial_batch_seeds = _CHEST_BATCH_SEEDS, len(waiting) % _CHEST_BATCH_SEEDS
+        if PrefilterStage.SITES not in unfinished_stages:
+            share = math.ceil(len(waiting) / self.limits.max_servers)
+            batch_seeds, partial_batch_seeds = min(MAX_LAST_BATCH_SEEDS, max(_CHEST_BATCH_SEEDS, share)), 0
         queued_seeds = len(waiting) - partial_batch_seeds
-        self._batches.extend(self._createBatches(PrefilterStage.CHESTS, waiting[:queued_seeds], _CHEST_BATCH_SEEDS))
+        self._batches.extend(self._createBatches(PrefilterStage.CHESTS, waiting[:queued_seeds], batch_seeds))
         self._waiting_for_chests = waiting[queued_seeds:]
 
     def _finished(self) -> bool:
@@ -388,13 +394,16 @@ class Scheduler:
         """Return null before the first measurement of the time per check."""
         USUAL_WORLD_SECONDS = 10
         CHEST_STAGE_FACTOR = 10
+        USUAL_CHEST_SECONDS = 2
         site_seconds = self._measureCheckSeconds(PrefilterStage.SITES) or self._earlier_speed.prefilter_seconds_per_seed
         unchecked_seeds = len(self._folder.seeds) - len(self._checked_seeds)
         if site_seconds is None:
             if unchecked_seeds:
                 return None
             site_seconds = 0
-        chest_seconds = self._measureCheckSeconds(PrefilterStage.CHESTS) or site_seconds * CHEST_STAGE_FACTOR
+        chest_seconds = (
+            self._measureCheckSeconds(PrefilterStage.CHESTS) or site_seconds * CHEST_STAGE_FACTOR or USUAL_CHEST_SECONDS
+        )
         seconds_per_check = {PrefilterStage.SITES: site_seconds, PrefilterStage.CHESTS: chest_seconds}
         speed = self._measureSpeed()
         boot_seconds = self._estimateBootSeconds()

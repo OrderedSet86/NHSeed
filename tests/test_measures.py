@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +101,16 @@ def testVillageGateAndScanCoverTheReachOfAPiece(limits: list[int]) -> None:
     _, gate_blocks = properties['probe.prefilter.gate.villagepiece'].split(',')
     assert int(gate_blocks) == min(limits) + measures.PIECE_REACH_BLOCKS
     assert int(properties['probe.prefilter.radius']) * 16 >= max(limits) + measures.PIECE_REACH_BLOCKS
+
+
+def testSearchWithAllowedMissesHasTheScansWithoutTheGates() -> None:
+    condition = conditions.readCondition('stargate')
+    gated = measures.buildPrefilterProperties(condition, PrefilterStage.SITES)
+    ungated = measures.buildPrefilterProperties(replace(condition, allowed_misses=1), PrefilterStage.SITES)
+    assert {name for name in gated if name not in ungated} == {
+        f'probe.prefilter.gate.{name}' for name in ('villagepiece', 'witcherycircle', 'enchant')
+    }
+    assert ungated == {name: value for name, value in gated.items() if name in ungated}
 
 
 def testGateTextIsTheLongestSharedText() -> None:

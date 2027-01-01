@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -65,6 +67,24 @@ def testKeyWorksBeforeTheLaterFiltersAreMeasured(distance: float, other_distance
         for value in sorted((distance, other_distance))
     ]
     assert keys == sorted(keys)
+
+
+@given(value_pairs)
+def testAllowedMissRanksAfterAMatchAndBeforeANearMiss(values: tuple[float, int]) -> None:
+    loose = replace(CONDITION, allowed_misses=1)
+    match = buildMatch(Finding(values[0], None), Finding(values[1], None))
+    without_table = buildMatch(None, Finding(400, None))
+    assert ranking.isNearMiss(loose, match) == (countMisses(*values) == 2)
+    assert not ranking.isRejected(loose, without_table.findings)
+    assert ranking.isRejected(CONDITION, without_table.findings)
+    if countMisses(*values) == 0:
+        assert ranking.buildRankKey(loose, match) < ranking.buildRankKey(loose, without_table)
+    if countMisses(*values) == 2:
+        assert ranking.buildRankKey(loose, match) > ranking.buildRankKey(loose, without_table)
+
+
+def buildMatch(*findings: Finding | None) -> SeedMatch:
+    return SeedMatch(Seed(1), Position(0, 0), findings)
 
 
 def countMisses(distance: float, water: int) -> int:

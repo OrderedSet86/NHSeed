@@ -325,6 +325,10 @@ const ACTIONS = {
     ui.isStopping = true;
     await request("stop", {});
   },
+  "allow-miss": async (id) => {
+    const newId = await request("allow-miss", { id, ...ui.settings });
+    if (newId) await viewRun(newId);
+  },
   "more-seeds": () => resumeRun(ui.viewed.seeds),
   resume: () => resumeRun(0),
   "select-run": (id) => {

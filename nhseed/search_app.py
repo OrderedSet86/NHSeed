@@ -2,7 +2,7 @@
 
 A run is a search folder with two more files:
 
-    run.json      title, start time, and pack version
+    run.json      title, start time, pack version, and the earlier run of a run that allows one miss
     state.json    state of the run at the last change, in the format that the page reads
 """
 
@@ -28,6 +28,7 @@ from nhseed import (
     host,
     measures,
     odds,
+    one_miss,
     ranking,
     routemaps,
     search_folder,
@@ -42,6 +43,7 @@ from nhseed.server_process import CORES_PER_SERVER, HEAP_GIB
 from nhseed.vocabulary import (
     ByteCount,
     CheckedSeed,
+    CheckOutcome,
     Condition,
     ConditionError,
     CorpusError,
@@ -122,6 +124,7 @@ class SearchApp:
         return {
             **run.describe(),
             'blockedReason': self._explainBlock(run),
+            'canAllowMiss': run.canAllowMiss(),
             'routemapFolder': routemaps.buildFolderName(run.settings.server_fingerprint, run.settings.world_type),
         }
 
@@ -176,11 +179,24 @@ class SearchApp:
                 'packVersion': instance.pack_version,
                 'fixModVersion': None if used_fix_jar is None else server_files.readModVersion(used_fix_jar),
             }
-            (path / 'run.json').write_text(json.dumps(record), encoding='utf-8')
-            run = Run(path, condition, settings, record, _createState(int(request['seeds'])))
-            self._runs[path.name] = run
-            self._startThread(run, request)
-            return path.name
+            return self._startRun(Run(path, condition, settings, record, _createState(int(request['seeds']))), request)
+
+    def allowMiss(self, run_id: str, request: Mapping[str, Any]) -> str:
+        """Start a run with the seeds of a finished run that fail one filter, and return the id of the new run.
+
+        Raises:
+            SearchFolderError: another search runs, or the seeds of the finished run can't continue.
+        """
+        with self._lock:
+            self._checkIdle()
+            finished = self._findRun(run_id)
+            blocked_reason = self._explainBlock(finished)
+            if blocked_reason is not None or not finished.canAllowMiss():
+                raise SearchFolderError(blocked_reason or 'this run has matches, or has one filter only')
+            condition = one_miss.allowOneMiss(finished.condition)
+            path = search_setup.createFolder(self._data_dir, condition, finished.settings, [])
+            record = {**finished.record, 'startedAt': time.time(), 'finishedRun': run_id}
+            return self._startRun(Run(path, condition, finished.settings, record, _createState(0)), request)
 
     def resume(self, run_id: str, request: Mapping[str, Any], more_seeds: int = 0) -> None:
         """
@@ -255,6 +271,12 @@ class SearchApp:
             run.state['starred'] = [*others, seed] if starred else others
             run.store()
 
+    def _startRun(self, run: Run, request: Mapping[str, Any]) -> str:
+        (run.path / 'run.json').write_text(json.dumps(run.record), encoding='utf-8')
+        self._runs[run.path.name] = run
+        self._startThread(run, request)
+        return run.path.name
+
     def _startThread(self, run: Run, request: Mapping[str, Any]) -> None:
         limits = ResourceLimits(_toBytes(float(request['reserveGb'])), max(1, int(request['servers'])))
         run.state.update(status='running', message='', phase='preparing', servers=[], reserveGb=request['reserveGb'])
@@ -268,7 +290,7 @@ class SearchApp:
         # an unexpected exception ends the thread, and these values stay
         status, message = 'crashed', 'The app had an unexpected error. The error is in app.log'
         try:
-            folder = SearchFolder(active.run.path)
+            folder = self._openFolder(active.run)
             servers_dir = self._data_dir / 'servers'
             instance = determinism.findInstance(folder.settings.instance_name, self._prism_dir)
             java = determinism.findJava(instance)
@@ -301,6 +323,20 @@ class SearchApp:
                 state.update(status=status, message=message, phase='', servers=[])
                 active.run.store()
                 self._active = None
+
+    def _openFolder(self, run: Run) -> SearchFolder:
+        """
+        Raises:
+            SearchFolderError: a folder of the run isn't complete, or the run doesn't have a seed.
+        """
+        folder = SearchFolder(run.path)
+        if folder.seeds:
+            return folder
+        run.state['phase'] = 'choosing'
+        one_miss.storeSeeds(SearchFolder(self._findRun(run.record['finishedRun']).path), folder)
+        folder = SearchFolder(run.path)
+        run.state.update(seeds=len(folder.seeds), phase='preparing')
+        return folder
 
     def _refreshActive(self) -> None:
         STORE_SECONDS = 15
@@ -482,7 +518,12 @@ def _parseCondition(raw_condition: Mapping[str, Any]) -> Condition:
 
 def _describeCondition(condition: Condition, title: str) -> dict[str, object]:
     raw_condition = json.loads(conditions.formatCondition(condition))
-    return {'title': title, 'filters': raw_condition['filters'], 'rankByLoot': condition.loot_ranking is not None}
+    return {
+        'title': title,
+        'filters': raw_condition['filters'],
+        'rankByLoot': condition.loot_ranking is not None,
+        'allowedMisses': condition.allowed_misses,
+    }
 
 
 def _estimateCondition(condition: Condition, data: OddsData | None) -> dict[str, object]:
@@ -498,14 +539,13 @@ def _estimateCondition(condition: Condition, data: OddsData | None) -> dict[str,
     }
 
 
-def _describeMatch(match: SeedMatch, condition: Condition) -> dict[str, object]:
+def _describeMatch(match: SeedMatch) -> dict[str, object]:
     return {
         # a number in JavaScript has 53 bits
         'seed': str(match.seed),
         'spawn': _describePosition(match.spawn),
         'findings': [_describeFinding(finding) for finding in match.findings],
         'loot': round(match.loot_value),
-        'missedLimits': ranking.buildRankKey(condition, match).missed_limits,
     }
 
 
@@ -513,14 +553,21 @@ def _describeCheckedSeed(checked: CheckedSeed) -> dict[str, object]:
     return {
         'seed': str(checked.seed),
         'spawn': _describePosition(checked.spawn),
-        'findings': [{'outcome': check.outcome.value, **_describeFinding(check.finding)} for check in checked.checks],
+        'findings': [{**_describeFinding(check.finding), 'outcome': check.outcome.value} for check in checked.checks],
     }
 
 
 def _describeFinding(finding: Finding | None) -> dict[str, object]:
     MAX_PLACES = 10
     if finding is None:
-        return {'value': None, 'position': None, 'places': [], 'morePlaces': 0, 'missingItems': []}
+        return {
+            'outcome': CheckOutcome.NOT_FOUND.value,
+            'value': None,
+            'position': None,
+            'places': [],
+            'morePlaces': 0,
+            'missingItems': [],
+        }
     # a player needs each chest of an item list
     has_contents = any(place.contents for place in finding.places)
     places = finding.places if has_contents else finding.places[:MAX_PLACES]
@@ -583,12 +630,22 @@ class Run:
         self.condition = condition
         self.settings = settings
         self.state = state
-        self._record = record
+        self.record = record
+
+    def canAllowMiss(self) -> bool:
+        has_other_filters = len(conditions.listFilters(self.condition)) > 1 and bool(self.condition.prefilter_filters)
+        return (
+            has_other_filters
+            and self.condition.allowed_misses == 0
+            and self.state['status'] in {'finished', 'stopped'}
+            and self.state['checked'] > 0
+            and self.state['matchCount'] == 0
+        )
 
     def update(self, progress: SearchProgress) -> None:
         MAX_LISTED_MATCHES = 500
-        matches = [_describeMatch(match, self.condition) for match in progress.matches[:MAX_LISTED_MATCHES]]
-        match_count = sum(ranking.buildRankKey(self.condition, match).missed_limits == 0 for match in progress.matches)
+        matches = [_describeMatch(match) for match in progress.matches[:MAX_LISTED_MATCHES]]
+        match_count = sum(not ranking.isNearMiss(self.condition, match) for match in progress.matches)
         self.state.update(
             checked=progress.checked_seeds,
             passed=progress.candidates,
@@ -616,8 +673,8 @@ class Run:
     def describeCard(self) -> dict[str, object]:
         return {
             'id': self.path.name,
-            'condition': _describeCondition(self.condition, self._record['title']),
-            'startedAt': self._record['startedAt'],
+            'condition': _describeCondition(self.condition, self.record['title']),
+            'startedAt': self.record['startedAt'],
             **{key: self.state[key] for key in _CARD_KEYS},
         }
 
@@ -627,9 +684,9 @@ class Run:
             **self.describeCard(),
             'instanceName': self.settings.instance_name,
             'worldType': self.settings.world_type,
-            'packVersion': self._record['packVersion'],
+            'packVersion': self.record['packVersion'],
             # a run of an earlier version of the app doesn't have the version of the fix mod
-            'fixModVersion': self._record.get('fixModVersion'),
+            'fixModVersion': self.record.get('fixModVersion'),
         }
 
 

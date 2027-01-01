@@ -24,7 +24,8 @@ To stop the app, close the small Seed Search window. **Resume** on the page cont
 
 - **Odds:** see how rare your conditions are before you search. The app has odds for Continents worlds of packs 2.9.2
   and 2.9.3.
-- **Closest seeds:** when a search doesn't have a match, you still get the seeds that came closest.
+- **Closest seeds:** when a search doesn't have a match, you still get the seeds that came closest. **Allow 1 miss**
+  starts a short search of the seeds that fail only one filter.
 - **Item lists:** paste the items that you want from village and dungeon chests, such as `Diamond,20`. **Prompt for an
   AI** copies a prompt, so a chat assistant can write the list for you.
 - **Teleports:** copy a `/tp` command for each place in a result.

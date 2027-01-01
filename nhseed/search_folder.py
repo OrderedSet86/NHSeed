@@ -177,7 +177,11 @@ def predictSpeed(searches_dir: Path, condition: Condition) -> SearchSpeed:
             earlier_condition = conditions.readCondition(str(speed_path.with_name('condition.json')))
         except ConditionError:
             continue
-        same_filters = conditions.listSiteMeasures(earlier_condition) == site_measures
+        same_filters = (
+            conditions.listSiteMeasures(earlier_condition) == site_measures
+            # a search with allowed misses doesn't have gates
+            and earlier_condition.allowed_misses == condition.allowed_misses
+        )
         predicted = SearchSpeed(
             (speed.prefilter_seconds_per_seed if same_filters else None) or predicted.prefilter_seconds_per_seed,
             speed.warm_seconds_per_seed or predicted.warm_seconds_per_seed,

@@ -22,6 +22,13 @@ from nhseed.vocabulary import PrismInstance, ProbeJars
 
 
 BLACKSMITH = {'measure': 'village_piece', 'label': 'blacksmith', 'pieces': ['House2'], 'limit_blocks': 300}
+PLATES = {
+    'measure': 'structure_chest_item',
+    'label': 'plates',
+    'items': ['TConstruct:heavyPlate:15'],
+    'one_chest': True,
+    'radius_chunks': 60,
+}
 LIMITS = {'servers': 1, 'reserveGb': -1000, 'keepAwake': False}
 
 
@@ -107,6 +114,23 @@ def testSearchRunsStopsAndContinues(server: PageServer) -> None:
     assert call(server, 'resume', {'id': run_id, 'moreSeeds': 10, **LIMITS})[0] == 200
     run = waitForStatus(server, run_id, 'finished')
     assert run['checked'] == run['seeds'] == 50
+
+
+def testRunWithoutAMatchContinuesWithOneMiss(server: PageServer) -> None:
+    # the chests of the stub have 2 plates
+    condition = {'title': 'Plates', 'filters': [BLACKSMITH, {**PLATES, 'minimum': 3}]}
+    start = {'condition': condition, 'instance': 'GTNH', 'worldType': 'RWG', 'seeds': 40, **LIMITS}
+    run = waitForStatus(server, call(server, 'start', start)[1], 'finished')
+    assert (run['matchCount'], run['canAllowMiss']) == (0, True)
+
+    status, loose_id = call(server, 'allow-miss', {'id': run['id'], **LIMITS})
+    assert status == 200
+    loose_run = waitForStatus(server, loose_id, 'finished')
+    assert loose_run['condition'] == {**run['condition'], 'allowedMisses': 1}
+    rejected_by_village = run['rejections'][0]
+    assert loose_run['checked'] == loose_run['seeds'] == rejected_by_village > 0
+    assert not loose_run['canAllowMiss']
+    assert call(server, 'allow-miss', {'id': loose_id, **LIMITS})[0] == 409
 
 
 def testStoredRunIsInTheListOfALaterApp(server: PageServer, tmp_path: Path) -> None:
