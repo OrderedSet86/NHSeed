@@ -73,16 +73,14 @@ jobs:
         env:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
+          fix_jar=$(basename jars/gtnhdeterminism-*.jar)
           cat > notes.md <<NOTES
-          Seed search and routemaps for GT New Horizons, as an instance for Prism Launcher.
-
-          1. Download the zip for Windows or Linux.
-          2. In Prism, click **Add Instance**, then **Import**, and choose the zip.
-          3. Start the instance with the magnifying glass icon.
+          1. Add [$fix_jar](https://github.com/OrderedSet86/gtnh-determinism/releases/download/$DETERMINISM_TAG/$fix_jar) to the mods of your GTNH instance. When the mod is missing, your worlds differ from the search results.
+          2. Download the zip for Windows or Linux.
+          3. In Prism, click **Add Instance**, then **Import**, and choose the zip.
+          4. Start the instance with the magnifying glass icon.
 
           To update, import the new zip and delete the old instance. Your searches and routemaps stay on the computer.
-
-          The [README](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md) has the requirements. The zips have the mods of gtnh-determinism $DETERMINISM_TAG.
           NOTES
           gh release create "v$VERSION" dist/*.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" \
             --title "GTNH Seed Search $VERSION" --notes-file notes.md --prerelease="$PRERELEASE"
